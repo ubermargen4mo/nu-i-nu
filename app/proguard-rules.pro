@@ -1,0 +1,11 @@
+# Библиотеки архивов тянут необязательные зависимости, которых нет на Android
+-dontwarn org.apache.commons.**
+-dontwarn com.github.luben.**
+-dontwarn org.brotli.**
+-dontwarn org.tukaani.**
+-dontwarn org.objectweb.**
+-dontwarn org.slf4j.**
+-dontwarn java.lang.management.**
+-dontwarn javax.naming.**
+-keep class org.apache.commons.compress.** { *; }
+-keep class com.github.junrar.** { *; }
