@@ -1,5 +1,0 @@
-<resources>
-    <style name="Theme.Files" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F6FAFA</item>
-    </style>
-</resources>
