@@ -314,6 +314,12 @@ fun SettingsDialog(onDismiss: () -> Unit) {
     val internal = remember { kinds.associate { it.first to mutableStateOf(ViewerPrefs.useInternal(ctx, it.first)) } }
     var seek by remember { mutableIntStateOf(ViewerPrefs.seekSeconds(ctx)) }
     var sub by remember { mutableIntStateOf(ViewerPrefs.subtitleSize(ctx)) }
+    var wavy by remember { mutableStateOf(ViewerPrefs.wavySeek(ctx)) }
+    var dot by remember { mutableStateOf(ViewerPrefs.seekDot(ctx)) }
+    var coverCol by remember { mutableStateOf(ViewerPrefs.coverColors(ctx)) }
+    var rootOn by remember { mutableStateOf(Root.enabled) }
+    var rootBusy by remember { mutableStateOf(false) }
+    var onlineLy by remember { mutableStateOf(ViewerPrefs.onlineLyrics(ctx)) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -328,6 +334,58 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                             state.value = it
                             ViewerPrefs.setUseInternal(ctx, kind, it)
                         })
+                    }
+                }
+                Text(
+                    "Доступ",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                )
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Действовать от имени root", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Для Android/data, Android/obb и системных папок. Нужен root на устройстве.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = rootOn,
+                        enabled = !rootBusy,
+                        onCheckedChange = { want ->
+                            if (!want) { Root.disable(); rootOn = false }
+                            else {
+                                rootBusy = true
+                                Root.runBackground({ if (!Root.enable()) error("denied") }) { ok ->
+                                    rootBusy = false
+                                    rootOn = ok
+                                    android.widget.Toast.makeText(
+                                        ctx,
+                                        if (ok) "Root-доступ включён" else "Root не выдан",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        },
+                    )
+                }
+                Text(
+                    "Музыкальный плеер",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                )
+                listOf(
+                    Triple("Волнистый прогресс", wavy) { v: Boolean -> wavy = v; ViewerPrefs.setWavySeek(ctx, v) },
+                    Triple("Точка на конце шкалы", dot) { v: Boolean -> dot = v; ViewerPrefs.setSeekDot(ctx, v) },
+                    Triple("Цвета по обложке", coverCol) { v: Boolean -> coverCol = v; ViewerPrefs.setCoverColors(ctx, v) },
+                    Triple("Искать текст песен онлайн", onlineLy) { v: Boolean -> onlineLy = v; ViewerPrefs.setOnlineLyrics(ctx, v) },
+                ).forEach { (label, value, set) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = value, onCheckedChange = set)
                     }
                 }
                 Text(

@@ -20,6 +20,16 @@ object Viewers {
 
     /** Открывает файл во встроенном просмотрщике, а если такого нет — в стороннем приложении. */
     fun open(ctx: Context, file: File, sortBy: SortBy, ascending: Boolean, showHidden: Boolean) {
+        if (Root.use(file)) {
+            // файл в защищённом каталоге: копируем в кэш через root и открываем копию
+            var staged: File? = null
+            Root.runBackground({ staged = Root.stage(ctx, file) ?: error("stage") }) { ok ->
+                val f = staged
+                if (ok && f != null) open(ctx, f, sortBy, ascending, showHidden)
+                else android.widget.Toast.makeText(ctx, "Не удалось прочитать файл через root", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         val kind = Kind.fromName(file.name)
         if (kind != Kind.ARCHIVE && !ViewerPrefs.useInternal(ctx, kind)) {
             FileOps.openFile(ctx, file)

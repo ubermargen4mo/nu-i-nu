@@ -14,6 +14,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.media3.common.PlaybackParameters
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -168,11 +185,10 @@ class MusicPlayerActivity : ComponentActivity() {
     }
 }
 
-private val MUSIC_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
 // ======================= Данные о треке =======================
 
-private class TrackInfo(val title: String, val artist: String, val durationMs: Long, val cover: ImageBitmap?)
+internal class TrackInfo(val title: String, val artist: String, val durationMs: Long, val cover: ImageBitmap?)
 
 private fun decodeScaled(bytes: ByteArray, maxPx: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -183,7 +199,7 @@ private fun decodeScaled(bytes: ByteArray, maxPx: Int): Bitmap? {
 }
 
 /** Название, исполнитель, длительность и обложка из тегов файла (с кэшем). */
-private object Tracks {
+internal object Tracks {
     private val cache = LruCache<String, TrackInfo>(300)
 
     fun peek(path: String, maxPx: Int): TrackInfo? = cache.get("$path#$maxPx")
@@ -228,14 +244,28 @@ private object Favorites {
 private class LyricLine(val timeMs: Long, val text: String)
 private class Lyrics(val lines: List<LyricLine>, val synced: Boolean)
 
+private sealed interface LyricsUi {
+    data object Searching : LyricsUi
+    class Ready(val lyrics: Lyrics, val source: String) : LyricsUi
+    data object Instrumental : LyricsUi
+    data object NotFound : LyricsUi
+    data object Error : LyricsUi
+    data object Off : LyricsUi
+}
+
 private val LRC_TAG = Regex("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?]")
 
-private fun loadLyrics(path: String): Lyrics? {
+private fun loadLocalLyrics(path: String): Lyrics? {
     val audio = File(path)
     val dir = audio.parentFile ?: return null
     val file = listOf("lrc", "LRC", "Lrc").map { File(dir, audio.nameWithoutExtension + ".$it") }
         .firstOrNull { it.isFile } ?: return null
-    val raw = runCatching { file.readText() }.getOrNull()?.removePrefix("﻿") ?: return null
+    val raw = runCatching { file.readText() }.getOrNull() ?: return null
+    return parseLrc(raw)
+}
+
+private fun parseLrc(source: String): Lyrics? {
+    val raw = source.removePrefix("\uFEFF")
     val timed = ArrayList<LyricLine>()
     val plain = ArrayList<LyricLine>()
     for (line in raw.lineSequence()) {
@@ -271,7 +301,7 @@ private fun loadLyrics(path: String): Lyrics? {
 // ======================= Тема по обложке =======================
 
 @Composable
-private fun CoverTheme(cover: ImageBitmap?, content: @Composable () -> Unit) {
+internal fun CoverTheme(cover: ImageBitmap?, content: @Composable () -> Unit) {
     val scheme = remember(cover) { cover?.let { runCatching { darkSchemeFrom(coverSeed(it)) }.getOrNull() } }
     if (scheme == null) {
         content()
@@ -352,16 +382,35 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
             artist.takeIf { it.isNotBlank() },
         ).joinToString(" • ")
     }
-    val lyrics by produceState<Lyrics?>(null, currentId) {
-        value = if (currentId.isEmpty()) null else withContext(Dispatchers.IO) { loadLyrics(currentId) }
+    var lyricsRetry by remember { mutableIntStateOf(0) }
+    val onlineLyrics = remember { ViewerPrefs.onlineLyrics(context) }
+    val lyricsUi by produceState<LyricsUi>(LyricsUi.Searching, currentId, tagInfo, lyricsRetry) {
+        if (currentId.isEmpty()) { value = LyricsUi.NotFound; return@produceState }
+        val local = withContext(Dispatchers.IO) { loadLocalLyrics(currentId) }
+        if (local != null) { value = LyricsUi.Ready(local, ".lrc"); return@produceState }
+        if (!onlineLyrics) { value = LyricsUi.Off; return@produceState }
+        val ti = tagInfo
+        if (ti == null) { value = LyricsUi.Searching; return@produceState }
+        if (LrcLib.cached(context, currentId) == null) value = LyricsUi.Searching
+        val r = LrcLib.fetch(context, currentId, ti.title, ti.artist, ti.durationMs)
+        value = when (r) {
+            is LrcLib.Result.Found -> parseLrc(r.text)?.let { LyricsUi.Ready(it, "LRCLIB") } ?: LyricsUi.NotFound
+            LrcLib.Result.Instrumental -> LyricsUi.Instrumental
+            LrcLib.Result.NotFound -> LyricsUi.NotFound
+            LrcLib.Result.Error -> LyricsUi.Error
+        }
     }
+    val lyrics = (lyricsUi as? LyricsUi.Ready)?.lyrics
 
-    CoverTheme(cover) {
+    val useCoverColors = remember { ViewerPrefs.coverColors(context) }
+    val wavySeek = remember { ViewerPrefs.wavySeek(context) }
+    val seekDot = remember { ViewerPrefs.seekDot(context) }
+    CoverTheme(if (useCoverColors) cover else null) {
         val cs = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = cs.background) {
-            Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
                 // ---- шапка ----
-                Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Свернуть", modifier = Modifier.size(32.dp))
                     }
@@ -446,14 +495,12 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                         FavButton(fav, onFav)
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        LyricsView(lyrics, position) { c.seekTo(it) }
+                        LyricsView(lyricsUi, position, onRetry = { lyricsRetry++ }) { c.seekTo(it) }
                     }
                     Text(
-                        when {
-                            lyrics == null -> ""
-                            lyrics!!.synced -> "Синхронизированный текст · .lrc"
-                            else -> "Текст · .lrc"
-                        },
+                        (lyricsUi as? LyricsUi.Ready)?.let {
+                            (if (it.lyrics.synced) "Синхронизированный текст · " else "Текст · ") + it.source
+                        }.orEmpty(),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -470,6 +517,8 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                         dragging = null
                     },
                     playing = isPlaying,
+                    wavy = wavySeek,
+                    showDot = seekDot,
                 )
                 Row(Modifier.fillMaxWidth()) {
                     val shown = dragging?.let { (it * total).toLong() } ?: position
@@ -503,7 +552,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                 // ---- нижние «пилюли» ----
                 val speedLabel = (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString().replace('.', ',')) + "×"
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     PillButton(
@@ -536,20 +585,11 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
             }
         }
         if (showSpeed) {
-            AlertDialog(
-                onDismissRequest = { showSpeed = false },
-                title = { Text("Скорость воспроизведения") },
-                text = {
-                    Column {
-                        MUSIC_SPEEDS.forEach { s ->
-                            RadioRow(label = "${s}x", selected = speed == s) {
-                                c.setPlaybackSpeed(s)
-                                showSpeed = false
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showSpeed = false }) { Text("Закрыть") } },
+            SpeedSheet(
+                speed = speed,
+                pitchWithSpeed = c.playbackParameters.pitch != 1f,
+                onChange = { sp, pitchOn -> c.playbackParameters = PlaybackParameters(sp, if (pitchOn) sp else 1f) },
+                onDismiss = { showSpeed = false },
             )
         }
         if (showDetails && currentId.isNotEmpty()) {
@@ -561,7 +601,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
 // ======================= Элементы плеера =======================
 
 @Composable
-private fun CoverArt(cover: ImageBitmap?, modifier: Modifier, corner: Int) {
+internal fun CoverArt(cover: ImageBitmap?, modifier: Modifier, corner: Int) {
     val cs = MaterialTheme.colorScheme
     Box(
         modifier.clip(RoundedCornerShape(corner.dp)).background(cs.secondaryContainer),
@@ -591,6 +631,51 @@ private fun FavButton(on: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Кнопка, которая на нажатии «втягивается»: ширина растёт, радиус скругления пружинит. */
+@Composable
+private fun MorphButton(
+    width: Dp,
+    height: Dp,
+    radiusIdle: Dp,
+    radiusActive: Dp,
+    active: Boolean,
+    container: Color,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val w by animateDpAsState(if (pressed) width + 8.dp else width, spring(1f, 700f), label = "w")
+    val r by animateDpAsState(
+        if (pressed) minOf(radiusIdle, radiusActive) * 0.8f else if (active) radiusActive else radiusIdle,
+        spring(0.55f, 520f), label = "r",
+    )
+    val bg by animateColorAsState(container, spring(1f, 600f), label = "bg")
+    // место под максимальную ширину, чтобы соседи не прыгали
+    Box(modifier.size(width + 8.dp, height), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(w, height)
+                .clip(RoundedCornerShape(r))
+                .background(bg)
+                .clickable(interactionSource = src, indication = LocalIndication.current, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+            if (badge != null) {
+                val cs = MaterialTheme.colorScheme
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).size(16.dp)
+                        .clip(CircleShape).background(cs.primary),
+                    contentAlignment = Alignment.Center,
+                ) { Text(badge, fontSize = 10.sp, color = cs.onPrimary) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Controls(
     isPlaying: Boolean,
@@ -603,78 +688,44 @@ private fun Controls(
     onRepeat: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        val k = (maxWidth.value / 372f).coerceAtMost(1.1f)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            ToggleSquare((52 * k).dp, shuffle, null, Icons.Default.Shuffle, "Перемешать", onShuffle)
-            RoundButton((76 * k).dp, Icons.Default.SkipPrevious, "Предыдущий", onPrev)
-            Box(
-                Modifier
-                    .size((112 * k).dp, (92 * k).dp)
-                    .clip(RoundedCornerShape((34 * k).dp))
-                    .background(cs.primary)
-                    .clickable(onClick = onPlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Пауза" else "Играть",
-                    tint = cs.onPrimary,
-                    modifier = Modifier.size((44 * k).dp),
-                )
-            }
-            RoundButton((76 * k).dp, Icons.Default.SkipNext, "Следующий", onNext)
-            ToggleSquare(
-                (52 * k).dp,
-                repeat != Player.REPEAT_MODE_OFF,
-                if (repeat == Player.REPEAT_MODE_ONE) "1" else null,
-                if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                "Повтор",
-                onRepeat,
+    val repeatOn = repeat != Player.REPEAT_MODE_OFF
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MorphButton(
+            48.dp, 48.dp, 24.dp, 14.dp, shuffle,
+            if (shuffle) cs.secondaryContainer else Color.Transparent, onClick = onShuffle,
+        ) {
+            Icon(
+                Icons.Default.Shuffle, "Перемешать", Modifier.size(24.dp),
+                tint = if (shuffle) cs.onSecondaryContainer else cs.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun RoundButton(size: androidx.compose.ui.unit.Dp, icon: ImageVector, desc: String, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(size).clip(CircleShape).background(cs.secondaryContainer).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, desc, tint = cs.onSecondaryContainer, modifier = Modifier.size(size * 0.42f))
-    }
-}
-
-@Composable
-private fun ToggleSquare(
-    size: androidx.compose.ui.unit.Dp,
-    on: Boolean,
-    badge: String?,
-    icon: ImageVector,
-    desc: String,
-    onClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (on) cs.secondaryContainer else Color.Transparent, label = "toggle")
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(18.dp)).background(bg).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, desc, tint = if (on) cs.onSecondaryContainer else cs.onSurfaceVariant, modifier = Modifier.size(size * 0.5f))
-        if (badge != null) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 2.dp, y = (-2).dp)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(cs.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(badge, fontSize = 11.sp, color = cs.onPrimary)
-            }
+        MorphButton(64.dp, 64.dp, 32.dp, 18.dp, false, cs.secondaryContainer, onClick = onPrev) {
+            Icon(Icons.Default.SkipPrevious, "Предыдущий", Modifier.size(30.dp), tint = cs.onSecondaryContainer)
+        }
+        // пауза — «квадратик», воспроизведение — круг
+        MorphButton(88.dp, 88.dp, 44.dp, 28.dp, isPlaying, cs.primary, onClick = onPlay) {
+            Icon(
+                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (isPlaying) "Пауза" else "Играть", Modifier.size(40.dp), tint = cs.onPrimary,
+            )
+        }
+        MorphButton(64.dp, 64.dp, 32.dp, 18.dp, false, cs.secondaryContainer, onClick = onNext) {
+            Icon(Icons.Default.SkipNext, "Следующий", Modifier.size(30.dp), tint = cs.onSecondaryContainer)
+        }
+        MorphButton(
+            48.dp, 48.dp, 24.dp, 14.dp, repeatOn,
+            if (repeatOn) cs.secondaryContainer else Color.Transparent,
+            badge = if (repeat == Player.REPEAT_MODE_ONE) "1" else null, onClick = onRepeat,
+        ) {
+            Icon(
+                if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                "Повтор", Modifier.size(24.dp),
+                tint = if (repeatOn) cs.onSecondaryContainer else cs.onSurfaceVariant,
+            )
         }
     }
 }
@@ -693,7 +744,7 @@ private fun PillButton(
     val fg = if (selected) cs.onPrimary else cs.onSurface
     Row(
         modifier
-            .height(60.dp)
+            .height(52.dp)
             .clip(if (selected) RoundedCornerShape(32.dp) else shape)
             .background(bg)
             .clickable(onClick = onClick),
@@ -708,19 +759,40 @@ private fun PillButton(
 
 // ======================= Текст =======================
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LyricsView(lyrics: Lyrics?, positionMs: Long, onSeek: (Long) -> Unit) {
+private fun LyricsView(ui: LyricsUi, positionMs: Long, onRetry: () -> Unit, onSeek: (Long) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    if (lyrics == null) {
+    if (ui !is LyricsUi.Ready) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "Текст не найден.\nПоложите файл .lrc с тем же именем рядом с треком.",
-                color = cs.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                when (ui) {
+                    LyricsUi.Searching -> {
+                        LinearWavyProgressIndicator(Modifier.width(120.dp))
+                        Spacer(Modifier.height(16.dp))
+                        Text("Поиск текста песни…", color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+                    }
+                    LyricsUi.Instrumental -> Text("Инструментальная композиция", color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+                    LyricsUi.NotFound -> Text(
+                        "Текст не найден.\nМожно положить файл .lrc с тем же именем рядом с треком.",
+                        color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                    )
+                    LyricsUi.Error -> {
+                        Text("Не удалось загрузить текст.\nПроверьте подключение.", color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Повторить") }
+                    }
+                    LyricsUi.Off -> Text(
+                        "Текст не найден.\nПоиск онлайн выключен в настройках плеера.",
+                        color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                    )
+                    is LyricsUi.Ready -> {}
+                }
+            }
         }
         return
     }
+    val lyrics = ui.lyrics
     val current = if (lyrics.synced) {
         lyrics.lines.indexOfLast { it.timeMs <= positionMs + 150 }
     } else {
@@ -804,13 +876,13 @@ private fun QueueRow(path: String, current: Boolean, playing: Boolean, onClick: 
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(if (current) cs.surfaceContainerHighest else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverArt(info?.cover, Modifier.size(64.dp), 16)
+        CoverArt(info?.cover, Modifier.size(52.dp), 14)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -859,5 +931,99 @@ private fun EqBars(playing: Boolean, color: Color) {
                 cornerRadius = CornerRadius(w / 2),
             )
         }
+    }
+}
+
+
+// ======================= Скорость =======================
+
+/** Шторка скорости: дискретная шкала 0,5×…2,0× с шагом 0,1 и чип «Питч» (тон меняется вместе со скоростью). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedSheet(
+    speed: Float,
+    pitchWithSpeed: Boolean,
+    onChange: (Float, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var pitchOn by remember { mutableStateOf(pitchWithSpeed) }
+    val step = Math.round((speed - 0.5f) / 0.1f).coerceIn(0, 15)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = cs.surfaceContainer, shape = RoundedCornerShape(28.dp, 28.dp, 0.dp, 0.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    java.text.DecimalFormat("0.#").format(0.5 + step * 0.1).replace('.', ',') + "×",
+                    fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = cs.onSurface,
+                )
+                Spacer(Modifier.weight(1f))
+                val bg by animateColorAsState(if (pitchOn) cs.primaryContainer else Color.Transparent, label = "pitch")
+                Box(
+                    Modifier
+                        .height(36.dp).widthIn(min = 64.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(bg)
+                        .border(1.dp, if (pitchOn) Color.Transparent else cs.outlineVariant, RoundedCornerShape(18.dp))
+                        .clickable { pitchOn = !pitchOn; onChange(speed, pitchOn) }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Питч", fontSize = 14.sp, color = if (pitchOn) cs.onPrimaryContainer else cs.onSurfaceVariant)
+                }
+            }
+            Text(
+                "Скорость воспроизведения", color = cs.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp),
+            )
+            DiscreteBar(step, 16, Modifier.fillMaxWidth().height(56.dp).padding(top = 12.dp, bottom = 8.dp)) { i ->
+                onChange(Math.round((0.5f + i * 0.1f) * 10f) / 10f, pitchOn)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscreteBar(index: Int, count: Int, modifier: Modifier, onIndex: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val change by rememberUpdatedState(onIndex)
+    val pos by animateFloatAsState(index.toFloat(), spring(0.75f, 520f), label = "step")
+    var dragging by remember { mutableStateOf(false) }
+    val thumbW by animateDpAsState(if (dragging) 3.dp else 5.dp, spring(1f, 600f), label = "tw")
+    val track = androidx.compose.ui.graphics.lerp(cs.surfaceContainerHigh, cs.onSurface, 0.12f)
+    fun idx(x: Float, w: Float, pad: Float): Int =
+        (((x - pad) / (w - 2 * pad)).coerceIn(0f, 1f) * (count - 1)).let { Math.round(it) }
+    Canvas(
+        modifier
+            .pointerInput(Unit) {
+                detectTapGestures { change(idx(it.x, size.width.toFloat(), 24.dp.toPx())) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true; change(idx(it.x, size.width.toFloat(), 24.dp.toPx())) },
+                    onDragEnd = { dragging = false },
+                    onDragCancel = { dragging = false },
+                    onHorizontalDrag = { ev, _ -> change(idx(ev.position.x, size.width.toFloat(), 24.dp.toPx())) },
+                )
+            },
+    ) {
+        val pad = 24.dp.toPx()
+        val x0 = pad
+        val x1 = size.width - pad
+        val cy = size.height / 2
+        val h = 16.dp.toPx()
+        drawRoundRect(track, Offset(x0 - 8.dp.toPx(), cy - h / 2), Size(x1 - x0 + 16.dp.toPx(), h), CornerRadius(h / 2))
+        val tx = x0 + (x1 - x0) * (pos / (count - 1))
+        // заполненная часть
+        drawRoundRect(cs.primary, Offset(x0 - 8.dp.toPx(), cy - h / 2), Size(tx - x0 + 8.dp.toPx() - 6.dp.toPx(), h), CornerRadius(h / 2))
+        // деления
+        for (i in 0 until count) {
+            val px = x0 + (x1 - x0) * i / (count - 1)
+            if (kotlin.math.abs(px - tx) > 8.dp.toPx()) {
+                drawCircle(if (px < tx) cs.onPrimary.copy(alpha = 0.7f) else cs.onSurfaceVariant.copy(alpha = 0.6f), if (i % 5 == 0) 2.dp.toPx() else 1.5.dp.toPx(), Offset(px, cy))
+            }
+        }
+        // ползунок
+        val tw = thumbW.toPx()
+        drawRoundRect(cs.primary, Offset(tx - tw / 2, cy - 19.dp.toPx()), Size(tw, 38.dp.toPx()), CornerRadius(tw / 2))
     }
 }

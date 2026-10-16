@@ -52,15 +52,18 @@ object FileOps {
             SortBy.DATE -> compareBy<FileItem> { it.modified }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             SortBy.TYPE -> compareBy<FileItem> { it.ext }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
         }
-        // Папки всегда сверху
+        // Папки всегда сверху, остальное — строго по выбранной сортировке
         return compareByDescending<FileItem> { it.isDir }.then(if (ascending) base else base.reversed())
     }
 
     fun list(dir: File, showHidden: Boolean, sortBy: SortBy, ascending: Boolean): List<FileItem> {
-        val files = dir.listFiles() ?: return emptyList()
-        return files.asSequence()
+        val items: List<FileItem> = if (Root.use(dir)) {
+            Root.list(dir) ?: dir.listFiles()?.map(::toItem).orEmpty()
+        } else {
+            (dir.listFiles() ?: return emptyList()).map(::toItem)
+        }
+        return items.asSequence()
             .filter { showHidden || !it.name.startsWith(".") }
-            .map(::toItem)
             .sortedWith(comparator(sortBy, ascending))
             .toList()
     }
@@ -127,15 +130,35 @@ object FileOps {
         if (src.isDirectory && isSameOrInside(dstDir, src)) {
             throw IOException("Нельзя копировать папку «${src.name}» в саму себя")
         }
+        if (Root.use(src) || Root.use(dstDir)) {
+            val name = uniqueRootName(dstDir, src.name)
+            return Root.copy(src, dstDir, name)
+        }
         val target = uniqueTarget(dstDir, src.name)
         copyInto(src, target)
         return target
+    }
+
+    /** Имя без конфликта в каталоге, доступном только через root. */
+    private fun uniqueRootName(dir: File, name: String): String {
+        if (!Root.exists(File(dir, name))) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while (Root.exists(File(dir, "$base ($i)$ext"))) i++
+        return "$base ($i)$ext"
     }
 
     fun move(src: File, dstDir: File): File {
         if (src.parentFile?.canonicalPath == dstDir.canonicalPath) return src
         if (src.isDirectory && isSameOrInside(dstDir, src)) {
             throw IOException("Нельзя переместить папку «${src.name}» в саму себя")
+        }
+        if (Root.use(src) || Root.use(dstDir)) {
+            val target = File(dstDir, uniqueRootName(dstDir, src.name))
+            Root.move(src, target)
+            return target
         }
         val target = uniqueTarget(dstDir, src.name)
         if (src.renameTo(target)) return target
@@ -147,6 +170,7 @@ object FileOps {
 
     /** Переместить ровно в [target] (имя уже подобрано вызывающим). */
     fun moveTo(src: File, target: File) {
+        if (Root.use(src) || Root.use(target)) { Root.move(src, target); return }
         target.parentFile?.mkdirs()
         if (src.renameTo(target)) return
         copyInto(src, target)
@@ -154,6 +178,7 @@ object FileOps {
     }
 
     fun delete(f: File) {
+        if (Root.use(f)) { Root.delete(f); return }
         if (!f.deleteRecursively()) throw IOException("Не удалось удалить «${f.name}»")
     }
 
@@ -165,6 +190,11 @@ object FileOps {
 
     fun rename(f: File, newName: String): File {
         val t = File(f.parentFile, checkName(newName))
+        if (Root.use(f)) {
+            if (Root.exists(t)) throw IOException("Файл с таким именем уже существует")
+            Root.move(f, t)
+            return t
+        }
         if (t.exists()) throw IOException("Файл с таким именем уже существует")
         if (!f.renameTo(t)) throw IOException("Не удалось переименовать")
         return t
@@ -172,6 +202,11 @@ object FileOps {
 
     fun makeFolder(parent: File, name: String): File {
         val t = File(parent, checkName(name))
+        if (Root.use(parent)) {
+            if (Root.exists(t)) throw IOException("Файл с таким именем уже существует")
+            Root.mkdir(t)
+            return t
+        }
         if (t.exists()) throw IOException("Файл с таким именем уже существует")
         if (!t.mkdirs()) throw IOException("Не удалось создать папку")
         return t

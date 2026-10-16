@@ -143,10 +143,7 @@ fun AppsScreen(vm: ExplorerViewModel) {
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
-                TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("ЗАГРУЖЕННЫЕ") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("ВСЕ") })
-                }
+                CompactTabs(listOf("ЗАГРУЖЕННЫЕ", "ВСЕ"), tab) { tab = it }
             }
         },
     ) { padding ->

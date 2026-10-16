@@ -29,4 +29,14 @@ object ViewerPrefs {
     val slideshowOptions = listOf(2, 4, 6, 10)
     fun slideshowSeconds(ctx: Context): Int = p(ctx).getInt("slideshow_sec", 4)
     fun setSlideshowSeconds(ctx: Context, v: Int) = p(ctx).edit().putInt("slideshow_sec", v).apply()
+
+    // Музыкальный плеер
+    fun wavySeek(ctx: Context): Boolean = p(ctx).getBoolean("wavy", true)
+    fun setWavySeek(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("wavy", v).apply()
+    fun seekDot(ctx: Context): Boolean = p(ctx).getBoolean("seek_dot", true)
+    fun setSeekDot(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("seek_dot", v).apply()
+    fun coverColors(ctx: Context): Boolean = p(ctx).getBoolean("cover_colors", true)
+    fun setCoverColors(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("cover_colors", v).apply()
+    fun onlineLyrics(ctx: Context): Boolean = p(ctx).getBoolean("online_lyrics", true)
+    fun setOnlineLyrics(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("online_lyrics", v).apply()
 }

@@ -16,7 +16,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -81,11 +87,20 @@ fun ExplorerApp() {
     if (granted) {
         val vm: ExplorerViewModel = viewModel()
         BackHandler(enabled = vm.route != Route.Home || vm.selected.isNotEmpty()) { vm.back() }
-        when (val r = vm.route) {
-            Route.Home -> HomeScreen(vm)
-            Route.Files -> ExplorerScreen(vm)
-            Route.Apps -> AppsScreen(vm)
-            is Route.Library -> LibraryScreen(vm, r.kind)
+        var miniShown by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (miniShown) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+            ) {
+                when (val r = vm.route) {
+                    Route.Home -> HomeScreen(vm)
+                    Route.Files -> ExplorerScreen(vm)
+                    Route.Apps -> AppsScreen(vm)
+                    is Route.Library -> LibraryScreen(vm, r.kind)
+                }
+            }
+            MiniPlayerHost(Modifier.navigationBarsPadding(), onShown = { miniShown = it })
         }
     } else {
         PermissionScreen()

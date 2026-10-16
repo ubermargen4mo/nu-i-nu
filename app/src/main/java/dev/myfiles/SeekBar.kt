@@ -3,7 +3,9 @@ package dev.myfiles
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -15,6 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -42,6 +47,7 @@ fun SeekBar(
     modifier: Modifier = Modifier,
     wavy: Boolean = true,
     playing: Boolean = false,
+    showDot: Boolean = true,
     activeColor: Color = MaterialTheme.colorScheme.primary,
     inactiveColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
 ) {
@@ -53,10 +59,12 @@ fun SeekBar(
     val running by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1047, easing = LinearEasing), RepeatMode.Restart),
         label = "phase",
     )
     val phase = if (playing) running else 0f
+    var dragging by remember { mutableStateOf(false) }
+    val thumbWidth by animateDpAsState(if (dragging) 3.dp else 5.dp, spring(1f, 600f), label = "thumb")
 
     Canvas(
         modifier
@@ -70,15 +78,15 @@ fun SeekBar(
             }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
-                    onDragStart = { off -> change((off.x / size.width).coerceIn(0f, 1f)) },
-                    onDragEnd = { finished() },
-                    onDragCancel = { finished() },
+                    onDragStart = { off -> dragging = true; change((off.x / size.width).coerceIn(0f, 1f)) },
+                    onDragEnd = { dragging = false; finished() },
+                    onDragCancel = { dragging = false; finished() },
                     onHorizontalDrag = { ev, _ -> change((ev.position.x / size.width).coerceIn(0f, 1f)) },
                 )
             },
     ) {
         val stroke = 4.dp.toPx()
-        val thumbW = 4.dp.toPx()
+        val thumbW = thumbWidth.toPx()
         val thumbH = 28.dp.toPx()
         val gap = 6.dp.toPx()
         val cy = size.height / 2
@@ -87,8 +95,8 @@ fun SeekBar(
 
         // пройденная часть
         if (waveEnd > 0f) {
-            val amp = 3.dp.toPx() * amplitude
-            val length = 26.dp.toPx()
+            val amp = 4.dp.toPx() * amplitude
+            val length = 34.dp.toPx()
             val path = Path()
             var px = 0f
             path.moveTo(0f, cy + amp * sin(phase.toDouble()).toFloat())
@@ -103,7 +111,7 @@ fun SeekBar(
         val restStart = (x + gap).coerceAtMost(size.width)
         if (restStart < size.width) {
             drawLine(inactiveColor, Offset(restStart, cy), Offset(size.width, cy), stroke, StrokeCap.Round)
-            drawCircle(activeColor, 2.dp.toPx(), Offset(size.width - 2.dp.toPx(), cy))
+            if (showDot) drawCircle(activeColor, 2.dp.toPx(), Offset(size.width - 2.dp.toPx(), cy))
         }
         // ползунок
         drawRoundRect(

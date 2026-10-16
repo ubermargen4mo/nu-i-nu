@@ -2,6 +2,8 @@ package dev.myfiles
 
 import android.os.Environment
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
@@ -42,8 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -71,7 +73,8 @@ import java.io.File
 
 private class Tile(val label: String, val icon: ImageVector, val color: Color, val onClick: () -> Unit)
 
-/** Главный экран: сводка по памяти и две вкладки — «Локально» и «Библиотека». */
+/** Главный экран: цветная шапка с волной, кольцо памяти (2 страницы), вкладки и круглые плитки. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(vm: ExplorerViewModel) {
     val cs = MaterialTheme.colorScheme
@@ -90,41 +93,39 @@ fun HomeScreen(vm: ExplorerViewModel) {
                 Tile(
                     if (i == 0) "Основная память" else r.name,
                     if (i == 0) Icons.Default.PhoneAndroid else Icons.Default.SdStorage,
-                    Color(0xFFF5B83D),
+                    Color(0xFFF59E0B),
                 ) { vm.navigate(r.file) }
             )
         }
-        add(Tile("Система", Icons.Default.Memory, Color(0xFF94A3B8)) { vm.navigate(File("/")) })
+        add(Tile("Система", Icons.Default.Memory, Color(0xFF3F4650)) { vm.navigate(File("/")) })
         val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        add(Tile("Загрузки", Icons.Default.Download, Color(0xFF38BDF8)) { vm.navigate(downloads) })
-        add(Tile("Программы", Icons.Default.Android, Color(0xFF4ADE80)) { vm.openApps() })
-        add(Tile("Корзина", Icons.Default.Delete, Color(0xFFFB923C)) { vm.openTrash() })
+        add(Tile("Загрузки", Icons.Default.Download, Color(0xFF2196F3)) { vm.navigate(downloads) })
+        add(Tile("Программы", Icons.Default.Android, Color(0xFF8BC34A)) { vm.openApps() })
+        add(Tile("Корзина", Icons.Default.Delete, Color(0xFF607D8B)) { vm.openTrash() })
         vm.bookmarks.forEach { path ->
             val f = File(path)
-            add(Tile(f.name.ifEmpty { path }, Icons.Default.Star, Color(0xFFFACC15)) { vm.navigate(f) })
+            add(Tile(f.name.ifEmpty { path }, Icons.Default.Star, Color(0xFFEAB308)) { vm.navigate(f) })
         }
     }
     val library = listOf(
-        Tile("Фото", Icons.Default.Image, LibKind.PHOTO.color()) { vm.openLibrary(LibKind.PHOTO) },
-        Tile("Аудио", Icons.Default.MusicNote, LibKind.AUDIO.color()) { vm.openLibrary(LibKind.AUDIO) },
-        Tile("Видео", Icons.Default.Movie, LibKind.VIDEO.color()) { vm.openLibrary(LibKind.VIDEO) },
-        Tile("Документы", Icons.Default.Description, LibKind.DOCS.color()) { vm.openLibrary(LibKind.DOCS) },
-        Tile("Новые файлы", Icons.Default.History, Color(0xFF94A3B8)) { vm.openRecent() },
+        Tile("Фото", Icons.Default.Image, Color(0xFF7B1FA2)) { vm.openLibrary(LibKind.PHOTO) },
+        Tile("Аудио", Icons.Default.MusicNote, Color(0xFF00897B)) { vm.openLibrary(LibKind.AUDIO) },
+        Tile("Видео", Icons.Default.Movie, Color(0xFFC62828)) { vm.openLibrary(LibKind.VIDEO) },
+        Tile("Документы", Icons.Default.Description, Color(0xFF2B5797)) { vm.openLibrary(LibKind.DOCS) },
+        Tile("Новые файлы", Icons.Default.History, Color(0xFF5F6F6B)) { vm.openRecent() },
     )
 
+    val onHeader = cs.onPrimaryContainer
+
     Column(Modifier.fillMaxSize().background(cs.background)) {
-        // ---- шапка со сводкой ----
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(cs.primaryContainer, cs.background)))
-                .statusBarsPadding()
-                .padding(bottom = 20.dp),
-        ) {
+        // ---- шапка ----
+        Column(Modifier.fillMaxWidth().background(cs.primaryContainer).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Файлы", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("Файлы", fontSize = 22.sp, color = onHeader, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ещё") }
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Ещё", tint = onHeader)
+                    }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text("Настройки просмотрщиков") },
@@ -138,35 +139,56 @@ fun HomeScreen(vm: ExplorerViewModel) {
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StorageRing(vm.usedBytes, vm.totalBytes)
-                Spacer(Modifier.width(24.dp))
-                Column {
-                    StatRow("Фото", vm.photoBytes)
-                    StatRow("Аудио", vm.audioBytes)
-                    StatRow("Видео", vm.videoBytes)
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(onClick = { vm.openLarge() }, shape = RoundedCornerShape(12.dp)) {
-                        Text("КРУПНЫЕ ФАЙЛЫ")
+            val pager = rememberPagerState { 2 }
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(200.dp)) { page ->
+                Row(
+                    Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (page == 0) {
+                        StorageRing("Основная память", vm.usedBytes, vm.totalBytes, onHeader)
+                        Spacer(Modifier.width(28.dp))
+                        Column {
+                            StatRow("Фото", formatSize(vm.photoBytes), onHeader)
+                            StatRow("Аудио", formatSize(vm.audioBytes), onHeader)
+                            StatRow("Видео", formatSize(vm.videoBytes), onHeader)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { vm.openLarge() },
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, onHeader),
+                            ) { Text("ОЧИСТКА", color = onHeader, letterSpacing = 1.5.sp) }
+                        }
+                    } else {
+                        StorageRing("Оперативная память", vm.ramUsed, vm.ramTotal, onHeader)
+                        Spacer(Modifier.width(28.dp))
+                        Column {
+                            StatRow("Занято", formatSize(vm.ramUsed), onHeader)
+                            StatRow("Свободно", formatSize((vm.ramTotal - vm.ramUsed).coerceAtLeast(0)), onHeader)
+                            StatRow("Корзина", formatSize(vm.trashBytes), onHeader)
+                        }
                     }
                 }
             }
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center) {
+                repeat(2) { i ->
+                    Box(
+                        Modifier.padding(horizontal = 6.dp).size(8.dp).clip(CircleShape)
+                            .background(if (pager.currentPage == i) onHeader else onHeader.copy(alpha = 0.35f))
+                    )
+                }
+            }
         }
+        WaveEdge(cs.primaryContainer, cs.background)
 
-        TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("ЛОКАЛЬНО") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("БИБЛИОТЕКА") })
-        }
+        CompactTabs(listOf("ЛОКАЛЬНО", "БИБЛИОТЕКА"), tab) { tab = it }
 
         val tiles = if (tab == 0) local else library
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(96.dp),
-            contentPadding = PaddingValues(12.dp, 20.dp, 12.dp, 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            columns = GridCells.Adaptive(116.dp),
+            contentPadding = PaddingValues(12.dp, 24.dp, 12.dp, 24.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
             modifier = Modifier.weight(1f),
         ) {
             items(tiles) { t -> TileView(t) }
@@ -178,22 +200,21 @@ fun HomeScreen(vm: ExplorerViewModel) {
 
 @Composable
 private fun TileView(t: Tile) {
-    val cs = MaterialTheme.colorScheme
     Column(
         Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = t.onClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(cs.secondaryContainer),
+            Modifier.size(76.dp).clip(CircleShape).background(t.color),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(t.icon, null, Modifier.size(32.dp), tint = cs.onSecondaryContainer)
+            Icon(t.icon, null, Modifier.size(38.dp), tint = Color.White)
         }
         Spacer(Modifier.height(8.dp))
         Text(
             t.label,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
+            fontSize = 17.sp,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
@@ -201,39 +222,31 @@ private fun TileView(t: Tile) {
 }
 
 @Composable
-private fun StatRow(label: String, bytes: Long) {
-    Row(Modifier.width(190.dp).padding(vertical = 2.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(
-            formatSize(bytes),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun StatRow(label: String, value: String, color: Color) {
+    Row(Modifier.width(220.dp).padding(vertical = 3.dp)) {
+        Text(label, fontSize = 16.sp, color = color, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 16.sp, color = color.copy(alpha = 0.8f))
     }
 }
 
 @Composable
-private fun StorageRing(used: Long, total: Long) {
-    val cs = MaterialTheme.colorScheme
+private fun StorageRing(title: String, used: Long, total: Long, color: Color) {
     val fraction = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
-    val track = cs.primary.copy(alpha = 0.18f)
-    val arc = cs.primary
-    Box(Modifier.size(164.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(160.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val w = 12.dp.toPx()
+            val w = 6.dp.toPx()
             val inset = w / 2
             val sz = Size(size.width - w, size.height - w)
-            drawArc(track, 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(w))
-            drawArc(arc, -90f, 360f * fraction, false, Offset(inset, inset), sz, style = Stroke(w, cap = StrokeCap.Round))
+            drawArc(color.copy(alpha = 0.3f), 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(w))
+            drawArc(color, -90f, 360f * fraction, false, Offset(inset, inset), sz, style = Stroke(w, cap = StrokeCap.Butt))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${(fraction * 100).toInt()}%", fontSize = 34.sp, color = cs.onBackground)
-            Text("Основная память", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            Text(
-                "${formatSize(used)} / ${formatSize(total)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${(fraction * 100).toInt()}", fontSize = 36.sp, color = color)
+                Text("%", fontSize = 18.sp, color = color, modifier = Modifier.padding(bottom = 6.dp))
+            }
+            Text(title, fontSize = 15.sp, color = color)
+            Text("${formatSize(used)} / ${formatSize(total)}", fontSize = 12.sp, color = color.copy(alpha = 0.85f))
         }
     }
 }

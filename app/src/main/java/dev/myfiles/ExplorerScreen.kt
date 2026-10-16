@@ -31,6 +31,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +153,7 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
 
     LifecycleResumeEffect(Unit) {
         vm.refresh()
+        vm.loadStats()
         onPauseOrDispose { }
     }
 
@@ -264,6 +268,24 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                 }
             }
         }
+    }
+
+    if (vm.accessPrompt) {
+        AlertDialog(
+            onDismissRequest = { vm.dismissAccessPrompt() },
+            title = { Text("Нужен доступ") },
+            text = {
+                Text(
+                    "Android не даёт обычным приложениям читать папки Android/data и Android/obb. " +
+                        "Чтобы увидеть и изменять их содержимое, предоставьте приложению root-доступ " +
+                        "(Magisk, KernelSU или аналог). Режим можно отключить в настройках."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.enableRoot() }, enabled = !vm.rootBusy) { Text("Дать root-доступ") }
+            },
+            dismissButton = { TextButton(onClick = { vm.dismissAccessPrompt() }) { Text("Не сейчас") } },
+        )
     }
 
     when (val d = dialog) {
@@ -514,30 +536,49 @@ private fun Breadcrumb(vm: ExplorerViewModel) {
     }
     val scroll = rememberScrollState()
     LaunchedEffect(vm.dir) { scroll.scrollTo(scroll.maxValue) }
+    val cs = MaterialTheme.colorScheme
+    val chev = @Composable {
+        Icon(Icons.Default.ChevronRight, null, modifier = Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+    }
 
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = { vm.goHome() }, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Default.Home, contentDescription = "Главный экран", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.goHome() }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Home, contentDescription = "Главный экран", tint = cs.onSurface)
+            }
+            chev()
+            IconButton(onClick = { vm.navigate(root.file) }, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    when {
+                        root.file.path == "/" -> Icons.Default.Memory
+                        root.file == vm.roots.first().file -> Icons.Default.PhoneAndroid
+                        else -> Icons.Default.SdStorage
+                    },
+                    contentDescription = root.name,
+                    tint = if (segments.isEmpty()) cs.primary else cs.onSurface,
+                )
+            }
+            var acc = root.file
+            segments.forEachIndexed { i, seg ->
+                acc = File(acc, seg)
+                val target = acc
+                chev()
+                Crumb(seg, last = i == segments.lastIndex) { vm.navigate(target) }
+            }
         }
-        Icon(
-            Icons.Default.ChevronRight, null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Crumb(root.name, last = segments.isEmpty()) { vm.navigate(root.file) }
-        var acc = root.file
-        segments.forEachIndexed { i, s ->
-            acc = File(acc, s)
-            val target = acc
-            Icon(
-                Icons.Default.ChevronRight, null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Crumb(s, last = i == segments.lastIndex) { vm.navigate(target) }
+        if (vm.totalBytes > 0) {
+            Row(
+                Modifier
+                    .padding(start = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, cs.outline, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.PieChart, null, Modifier.size(18.dp), tint = cs.onSurface)
+                Spacer(Modifier.width(6.dp))
+                Text("${vm.storagePercent}%", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
@@ -590,10 +631,30 @@ private fun folderIcon(name: String): ImageVector = when (name.lowercase()) {
     else -> Icons.Default.Folder
 }
 
+private fun folderInner(name: String): ImageVector? = when (name.lowercase()) {
+    "dcim", "camera" -> Icons.Default.CameraAlt
+    "download", "downloads" -> Icons.Default.Download
+    "pictures", "screenshots" -> Icons.Default.Image
+    "movies" -> Icons.Default.Movie
+    "music" -> Icons.Default.MusicNote
+    "documents" -> Icons.Default.Description
+    else -> null
+}
+
 @Composable
 private fun FileIcon(item: FileItem, selected: Boolean, modifier: Modifier, iconSize: Dp = 26.dp) {
     val cs = MaterialTheme.colorScheme
     val color = kindColor(item.kind, cs.onSurfaceVariant)
+    if (item.isDir && !selected) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Folder, null, Modifier.fillMaxSize(), tint = color)
+            val inner = folderInner(item.name)
+            if (inner != null) {
+                Icon(inner, null, Modifier.fillMaxSize(0.34f).padding(top = 4.dp), tint = Color(0xFF8A6100))
+            }
+        }
+        return
+    }
     Box(
         modifier
             .clip(RoundedCornerShape(14.dp))

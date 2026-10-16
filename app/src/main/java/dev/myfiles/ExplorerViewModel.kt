@@ -18,6 +18,8 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("files_prefs", Context.MODE_PRIVATE)
 
+    init { Root.init(app) }
+
     val roots: List<StorageRoot> = FileOps.storageRoots(app)
 
     var dir by mutableStateOf(roots.first().file); private set
@@ -42,6 +44,10 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     var bookmarks by mutableStateOf(loadBookmarks()); private set
     var message by mutableStateOf<String?>(null); private set
 
+    /** Открыта защищённая папка (Android/data, obb), а root не включён — нужно предложить доступ. */
+    var accessPrompt by mutableStateOf(false); private set
+    var rootBusy by mutableStateOf(false); private set
+
     // ---------- Главный экран и разделы ----------
 
     var route by mutableStateOf<Route>(Route.Home); private set
@@ -57,6 +63,11 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     var audioBytes by mutableStateOf(0L); private set
     var videoBytes by mutableStateOf(0L); private set
     var trashBytes by mutableStateOf(0L); private set
+    var ramUsed by mutableStateOf(0L); private set
+    var ramTotal by mutableStateOf(0L); private set
+
+    val storagePercent: Int
+        get() = if (totalBytes > 0) ((usedBytes * 100) / totalBytes).toInt() else 0
 
     private var listJob: Job? = null
     private var searchJob: Job? = null
@@ -105,7 +116,22 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         virtualTitle = null
         route = Route.Files
         dir = target
+        accessPrompt = !Root.enabled && Root.isRestricted(target)
         refresh()
+    }
+
+    fun dismissAccessPrompt() { accessPrompt = false }
+
+    /** Запрашивает root; при успехе режим сохраняется и папка перечитывается. */
+    fun enableRoot() {
+        viewModelScope.launch {
+            rootBusy = true
+            val ok = withContext(Dispatchers.IO) { Root.enable() }
+            rootBusy = false
+            accessPrompt = false
+            message = if (ok) "Root-доступ включён" else "Root не выдан. Разрешите доступ в менеджере прав (Magisk, KernelSU…)"
+            if (ok) refresh()
+        }
     }
 
     private fun openVirtual(title: String, back: Route, loader: (Boolean, SortBy, Boolean) -> List<FileItem>) {
@@ -179,6 +205,11 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
             photoBytes = Library.mediaSize(ctx, android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE)
             audioBytes = Library.mediaSize(ctx, android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO)
             videoBytes = Library.mediaSize(ctx, android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+            val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            ramTotal = mi.totalMem
+            ramUsed = mi.totalMem - mi.availMem
             trashBytes = trashDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         }
     }
