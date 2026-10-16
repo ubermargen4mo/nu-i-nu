@@ -9,6 +9,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -78,7 +81,6 @@ private class Tile(val label: String, val icon: ImageVector, val color: Color, v
 @Composable
 fun HomeScreen(vm: ExplorerViewModel) {
     val cs = MaterialTheme.colorScheme
-    var tab by rememberSaveable { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
 
@@ -116,82 +118,92 @@ fun HomeScreen(vm: ExplorerViewModel) {
     )
 
     val onHeader = cs.onPrimaryContainer
+    val tabPager = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxSize().background(cs.background)) {
-        // ---- шапка ----
-        Column(Modifier.fillMaxWidth().background(cs.primaryContainer).statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Файлы", fontSize = 22.sp, color = onHeader, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Ещё", tint = onHeader)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Настройки просмотрщиков") },
-                            onClick = { menu = false; settings = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Скрытые файлы") },
-                            leadingIcon = { Checkbox(checked = vm.showHidden, onCheckedChange = null) },
-                            onClick = { vm.toggleHidden() },
-                        )
-                    }
-                }
-            }
-            val pager = rememberPagerState { 2 }
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(200.dp)) { page ->
+    BoxWithConstraints(Modifier.fillMaxSize().background(cs.background)) {
+        val wide = maxWidth >= 600.dp
+        Column(Modifier.fillMaxSize()) {
+            // ---- шапка (размеры сняты с Cx на планшете: 1dp = 1,56 px скриншота) ----
+            Column(Modifier.fillMaxWidth().background(cs.primaryContainer).statusBarsPadding()) {
                 Row(
-                    Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.Center,
+                    Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (page == 0) {
-                        StorageRing("Основная память", vm.usedBytes, vm.totalBytes, onHeader)
-                        Spacer(Modifier.width(28.dp))
-                        Column {
-                            StatRow("Фото", formatSize(vm.photoBytes), onHeader)
-                            StatRow("Аудио", formatSize(vm.audioBytes), onHeader)
-                            StatRow("Видео", formatSize(vm.videoBytes), onHeader)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = { vm.openLarge() },
-                                shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, onHeader),
-                            ) { Text("ОЧИСТКА", color = onHeader, letterSpacing = 1.5.sp) }
+                    Text("Файлы", fontSize = 22.sp, color = onHeader, modifier = Modifier.weight(1f))
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Ещё", tint = onHeader)
                         }
-                    } else {
-                        StorageRing("Оперативная память", vm.ramUsed, vm.ramTotal, onHeader)
-                        Spacer(Modifier.width(28.dp))
-                        Column {
-                            StatRow("Занято", formatSize(vm.ramUsed), onHeader)
-                            StatRow("Свободно", formatSize((vm.ramTotal - vm.ramUsed).coerceAtLeast(0)), onHeader)
-                            StatRow("Корзина", formatSize(vm.trashBytes), onHeader)
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Настройки") },
+                                onClick = { menu = false; settings = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Скрытые файлы") },
+                                leadingIcon = { Checkbox(checked = vm.showHidden, onCheckedChange = null) },
+                                onClick = { vm.toggleHidden() },
+                            )
+                        }
+                    }
+                }
+                val pager = rememberPagerState { 2 }
+                Box(Modifier.fillMaxWidth().height(if (wide) 285.dp else 250.dp)) {
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                        Row(
+                            Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (page == 0) {
+                                StorageRing("Основная память", vm.usedBytes, vm.totalBytes, onHeader, whole = true)
+                                Spacer(Modifier.width(if (wide) 40.dp else 24.dp))
+                                Column(Modifier.width(if (wide) 154.dp else 140.dp)) {
+                                    StatRow("Фото", formatSize(vm.photoBytes), onHeader)
+                                    StatRow("Аудио", formatSize(vm.audioBytes), onHeader)
+                                    StatRow("Видео", formatSize(vm.videoBytes), onHeader)
+                                    Spacer(Modifier.height(5.dp))
+                                    OutlinedButton(
+                                        onClick = { vm.openClean() },
+                                        modifier = Modifier.fillMaxWidth().height(35.dp),
+                                        shape = RoundedCornerShape(4.dp),
+                                        contentPadding = PaddingValues(0.dp),
+                                        border = BorderStroke(1.dp, onHeader),
+                                    ) {
+                                        Text("ОЧИСТКА", color = onHeader, fontSize = 14.sp, letterSpacing = 1.25.sp, lineHeight = 18.sp)
+                                    }
+                                }
+                            } else {
+                                StorageRing("Оперативная память", vm.ramUsed, vm.ramTotal, onHeader, whole = false)
+                                Spacer(Modifier.width(if (wide) 40.dp else 24.dp))
+                                Column(Modifier.width(if (wide) 154.dp else 140.dp)) {
+                                    StatRow("Занято", formatSize(vm.ramUsed), onHeader)
+                                    StatRow("Свободно", formatSize((vm.ramTotal - vm.ramUsed).coerceAtLeast(0)), onHeader)
+                                    StatRow("Корзина", formatSize(vm.trashBytes), onHeader)
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp)) {
+                        repeat(2) { i ->
+                            Box(
+                                Modifier.padding(horizontal = 9.dp).size(8.dp).clip(CircleShape)
+                                    .background(if (pager.currentPage == i) onHeader else onHeader.copy(alpha = 0.35f))
+                            )
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center) {
-                repeat(2) { i ->
-                    Box(
-                        Modifier.padding(horizontal = 6.dp).size(8.dp).clip(CircleShape)
-                            .background(if (pager.currentPage == i) onHeader else onHeader.copy(alpha = 0.35f))
-                    )
-                }
+            WaveEdge(cs.primaryContainer, cs.background)
+
+            CompactTabs(listOf("ЛОКАЛЬНО", "БИБЛИОТЕКА"), tabPager.currentPage) { i ->
+                scope.launch { tabPager.animateScrollToPage(i) }
             }
-        }
-        WaveEdge(cs.primaryContainer, cs.background)
 
-        CompactTabs(listOf("ЛОКАЛЬНО", "БИБЛИОТЕКА"), tab) { tab = it }
-
-        val tiles = if (tab == 0) local else library
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(116.dp),
-            contentPadding = PaddingValues(12.dp, 24.dp, 12.dp, 24.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            items(tiles) { t -> TileView(t) }
+            HorizontalPager(state = tabPager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                TileGrid(if (page == 0) local else library, wide)
+            }
         }
     }
 
@@ -199,42 +211,57 @@ fun HomeScreen(vm: ExplorerViewModel) {
 }
 
 @Composable
-private fun TileView(t: Tile) {
+private fun TileGrid(tiles: List<Tile>, wide: Boolean) {
+    LazyVerticalGrid(
+        columns = if (wide) GridCells.FixedSize(178.dp) else GridCells.Fixed(4),
+        contentPadding = PaddingValues(start = if (wide) 13.dp else 0.dp, top = 32.dp, end = 0.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(tiles) { t -> TileView(t, wide) }
+    }
+}
+
+@Composable
+private fun TileView(t: Tile, wide: Boolean) {
+    val d = if (wide) 96.dp else 62.dp
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = t.onClick).padding(4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = t.onClick).padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(76.dp).clip(CircleShape).background(t.color),
+            Modifier.size(d).clip(CircleShape).background(t.color),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(t.icon, null, Modifier.size(38.dp), tint = Color.White)
+            Icon(t.icon, null, Modifier.size(d * 0.52f), tint = Color.White)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (wide) 14.dp else 8.dp))
         Text(
             t.label,
-            fontSize = 17.sp,
+            fontSize = if (wide) 21.sp else 14.sp,
+            lineHeight = if (wide) 26.sp else 18.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
 
 @Composable
 private fun StatRow(label: String, value: String, color: Color) {
-    Row(Modifier.width(220.dp).padding(vertical = 3.dp)) {
-        Text(label, fontSize = 16.sp, color = color, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 16.sp, color = color.copy(alpha = 0.8f))
+    Row(Modifier.fillMaxWidth().height(23.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = color, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 11.sp, lineHeight = 14.sp, color = color.copy(alpha = 0.85f))
     }
 }
 
 @Composable
-private fun StorageRing(title: String, used: Long, total: Long, color: Color) {
+private fun StorageRing(title: String, used: Long, total: Long, color: Color, whole: Boolean) {
     val fraction = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
     Box(Modifier.size(160.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val w = 6.dp.toPx()
+            val w = 4.dp.toPx()
             val inset = w / 2
             val sz = Size(size.width - w, size.height - w)
             drawArc(color.copy(alpha = 0.3f), 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(w))
@@ -242,11 +269,14 @@ private fun StorageRing(title: String, used: Long, total: Long, color: Color) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("${(fraction * 100).toInt()}", fontSize = 36.sp, color = color)
-                Text("%", fontSize = 18.sp, color = color, modifier = Modifier.padding(bottom = 6.dp))
+                Text("${(fraction * 100).toInt()}", fontSize = 30.sp, lineHeight = 36.sp, color = color)
+                Text("%", fontSize = 15.sp, lineHeight = 22.sp, color = color, modifier = Modifier.padding(bottom = 3.dp))
             }
-            Text(title, fontSize = 15.sp, color = color)
-            Text("${formatSize(used)} / ${formatSize(total)}", fontSize = 12.sp, color = color.copy(alpha = 0.85f))
+            Text(title, fontSize = 14.sp, lineHeight = 18.sp, color = color, maxLines = 1)
+            Text(
+                if (whole) "${formatGbWhole(used)} / ${formatGbWhole(total)}" else "${formatSize(used)} / ${formatSize(total)}",
+                fontSize = 11.sp, lineHeight = 14.sp, color = color.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

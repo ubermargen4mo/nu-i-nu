@@ -57,6 +57,10 @@ object Root {
 
     fun use(f: File): Boolean = enabled && isRestricted(f)
 
+    /** Число элементов в подпапках последнего просмотренного через root каталога (путь → количество). */
+    private val counts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    fun cachedCount(path: String): Int? = counts[path]
+
     private val DATE = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
 
     /** Содержимое каталога через `ls -lA`. null — не удалось. */
@@ -80,6 +84,18 @@ object Root {
                 size = if (type == 'd') 0L else parts[4].toLongOrNull() ?: 0L,
                 modified = modified,
             )
+        }
+        // Количество элементов во всех подпапках — одним вызовом su
+        val c = exec(
+            "cd ${q(dir.absolutePath)} && for d in */ .[!.]*/ ..?*/; do [ -d \"\$d\" ] && " +
+                "echo \"\$(ls -A \"\$d\" 2>/dev/null | wc -l) \$d\"; done",
+            60,
+        )
+        for (line in c.text.lineSequence()) {
+            val parts = line.trim().split(' ', limit = 2)
+            if (parts.size < 2) continue
+            val n = parts[0].toIntOrNull() ?: continue
+            counts[File(dir, parts[1].trimEnd('/')).absolutePath] = n
         }
         return out
     }

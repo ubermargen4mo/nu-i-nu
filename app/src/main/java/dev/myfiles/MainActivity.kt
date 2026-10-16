@@ -97,6 +97,7 @@ fun ExplorerApp() {
                     Route.Home -> HomeScreen(vm)
                     Route.Files -> ExplorerScreen(vm)
                     Route.Apps -> AppsScreen(vm)
+                    Route.Clean -> CleanScreen(vm)
                     is Route.Library -> LibraryScreen(vm, r.kind)
                 }
             }

@@ -20,12 +20,26 @@ object Library {
     /** Путь содержит скрытую папку или файл (сегмент, начинающийся с точки). */
     private fun isHidden(path: String) = path.contains("/.")
 
-    fun storageStats(root: File): Pair<Long, Long> = runCatching {
-        val st = StatFs(root.path)
-        val total = st.blockCountLong * st.blockSizeLong
-        val free = st.availableBlocksLong * st.blockSizeLong
-        (total - free) to total
-    }.getOrDefault(0L to 0L)
+    /**
+     * (занято, всего). Для основной памяти берём то же, что показывает системная «Память»:
+     * заводской объём (256 ГБ, а не размер раздела данных) и «занято = всего − свободно».
+     */
+    fun storageStats(ctx: Context, root: File): Pair<Long, Long> {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            runCatching {
+                val m = ctx.getSystemService(Context.STORAGE_STATS_SERVICE) as android.app.usage.StorageStatsManager
+                val total = m.getTotalBytes(android.os.storage.StorageManager.UUID_DEFAULT)
+                val free = m.getFreeBytes(android.os.storage.StorageManager.UUID_DEFAULT)
+                if (total > 0) return (total - free).coerceAtLeast(0L) to total
+            }
+        }
+        return runCatching {
+            val st = StatFs(root.path)
+            val total = st.blockCountLong * st.blockSizeLong
+            val free = st.availableBlocksLong * st.blockSizeLong
+            (total - free) to total
+        }.getOrDefault(0L to 0L)
+    }
 
     /** Суммарный размер файлов одного типа медиа (по индексу MediaStore). */
     fun mediaSize(ctx: Context, mediaType: Int): Long = runCatching {
@@ -104,8 +118,8 @@ object Library {
         )
     }
 
-    /** Самые большие файлы (от 50 МБ) — кандидаты на очистку. */
-    fun large(ctx: Context, minBytes: Long = 50L * 1024 * 1024, limit: Int = 100): List<FileItem> =
+    /** Самые большие файлы (от 10 МБ) — кандидаты на очистку. */
+    fun large(ctx: Context, minBytes: Long = 10L * 1024 * 1024, limit: Int = 100): List<FileItem> =
         query(
             ctx,
             "$SIZE>? AND $MIME IS NOT NULL AND $DATA NOT LIKE ?",

@@ -298,5 +298,8 @@ fun formatSize(bytes: Long): String {
     return String.format(Locale.getDefault(), if (v >= 100) "%.0f %s" else "%.1f %s", v, units[i])
 }
 
+/** Целые гигабайты в десятичной системе, как в системных настройках («71 ГБ / 256 ГБ»). */
+fun formatGbWhole(bytes: Long): String = "${Math.round(bytes / 1e9)} ГБ"
+
 fun formatDate(ms: Long): String =
     SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(ms))

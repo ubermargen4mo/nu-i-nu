@@ -27,10 +27,25 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(false); private set
     var selected by mutableStateOf<Set<String>>(emptySet()); private set
 
-    var sortBy by mutableStateOf(
+    private var baseSort by mutableStateOf(
         SortBy.entries.firstOrNull { it.name == prefs.getString("sort", null) } ?: SortBy.NAME
-    ); private set
-    var ascending by mutableStateOf(prefs.getBoolean("asc", true)); private set
+    )
+    private var baseAsc by mutableStateOf(prefs.getBoolean("asc", true))
+
+    // Загрузки сортируются отдельно: по умолчанию по дате, новые сверху
+    private val downloadsPath: String =
+        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath
+    private var dlSort by mutableStateOf(
+        SortBy.entries.firstOrNull { it.name == prefs.getString("dl_sort", null) } ?: SortBy.DATE
+    )
+    private var dlAsc by mutableStateOf(prefs.getBoolean("dl_asc", false))
+
+    private val inDownloads: Boolean
+        get() = route == Route.Files && virtualLoader == null && dir.absolutePath == downloadsPath
+
+    /** Сортировка текущей папки (для «Загрузок» своя, для остальных общая). */
+    val sortBy: SortBy get() = if (inDownloads) dlSort else baseSort
+    val ascending: Boolean get() = if (inDownloads) dlAsc else baseAsc
     var showHidden by mutableStateOf(prefs.getBoolean("hidden", false)); private set
     var grid by mutableStateOf(prefs.getBoolean("grid", false)); private set
 
@@ -160,6 +175,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openApps() { route = Route.Apps }
+    fun openClean() { route = Route.Clean }
     fun openLibrary(kind: LibKind) { route = Route.Library(kind) }
 
     fun openLibraryFolder(kind: LibKind, folder: File) {
@@ -176,7 +192,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openLarge() {
         val ctx = getApplication<Application>()
-        openVirtual("Крупные файлы", Route.Home) { _, _, _ -> Library.large(ctx) }
+        openVirtual("Крупные файлы", Route.Clean) { _, _, _ -> Library.large(ctx) }
     }
 
     /** Кнопка «назад»: выделение → поиск → вверх по папкам → главный экран. */
@@ -199,7 +215,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadStats() {
         val ctx = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
-            val st = Library.storageStats(roots.first().file)
+            val st = Library.storageStats(ctx, roots.first().file)
             usedBytes = st.first
             totalBytes = st.second
             photoBytes = Library.mediaSize(ctx, android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE)
@@ -437,9 +453,15 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Настройки вида ----------
 
     fun setSort(by: SortBy, asc: Boolean) {
-        sortBy = by
-        ascending = asc
-        prefs.edit().putString("sort", by.name).putBoolean("asc", asc).apply()
+        if (inDownloads) {
+            dlSort = by
+            dlAsc = asc
+            prefs.edit().putString("dl_sort", by.name).putBoolean("dl_asc", asc).apply()
+        } else {
+            baseSort = by
+            baseAsc = asc
+            prefs.edit().putString("sort", by.name).putBoolean("asc", asc).apply()
+        }
         refresh()
     }
 

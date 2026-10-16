@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.runtime.produceState
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.filled.Android
@@ -645,11 +647,20 @@ private fun folderInner(name: String): ImageVector? = when (name.lowercase()) {
 private fun FileIcon(item: FileItem, selected: Boolean, modifier: Modifier, iconSize: Dp = 26.dp) {
     val cs = MaterialTheme.colorScheme
     val color = kindColor(item.kind, cs.onSurfaceVariant)
+    val context = LocalContext.current
     if (item.isDir && !selected) {
         Box(modifier, contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Folder, null, Modifier.fillMaxSize(), tint = color)
+            val appIcon by produceState<ImageBitmap?>(null, item.path) {
+                value = AppIcons.forFolder(context, item.file)
+            }
             val inner = folderInner(item.name)
-            if (inner != null) {
+            if (appIcon != null) {
+                Image(
+                    appIcon!!, null,
+                    Modifier.fillMaxSize(0.46f).padding(top = 3.dp).clip(RoundedCornerShape(4.dp)),
+                )
+            } else if (inner != null) {
                 Icon(inner, null, Modifier.fillMaxSize(0.34f).padding(top = 4.dp), tint = Color(0xFF8A6100))
             }
         }
@@ -693,7 +704,10 @@ private fun FileRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val count by produceState<Int?>(null, item.path) {
-        value = if (item.isDir) withContext(Dispatchers.IO) { item.file.list()?.size } else null
+        value = if (item.isDir) withContext(Dispatchers.IO) {
+            if (Root.use(item.file)) Root.cachedCount(item.path) ?: item.file.list()?.size
+            else item.file.list()?.size
+        } else null
     }
     val subtitle = when {
         showParent -> item.file.parent ?: ""

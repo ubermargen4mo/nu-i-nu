@@ -82,5 +82,6 @@ sealed interface Route {
     data object Home : Route
     data object Files : Route
     data object Apps : Route
+    data object Clean : Route
     data class Library(val kind: LibKind) : Route
 }

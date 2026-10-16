@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Размеры программ и кэша для экрана «Очистка» (доступ выдаётся вручную в настройках) -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- Только для поиска текста песен на lrclib.net (можно отключить в настройках плеера) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
