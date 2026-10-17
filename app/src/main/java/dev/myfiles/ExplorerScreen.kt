@@ -36,6 +36,15 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.runtime.produceState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
@@ -146,7 +155,7 @@ private sealed interface Dlg {
 
 // ======================= Экран =======================
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExplorerScreen(vm: ExplorerViewModel) {
     val context = LocalContext.current
@@ -184,7 +193,20 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 when {
-                    selecting -> SelectionBar(
+                    selecting -> SelectionBar(vm)
+                    searching -> SearchBar(vm)
+                    else -> NormalBar(
+                        vm,
+                        onEmptyTrash = { dialog = Dlg.EmptyTrash },
+                        onNewFolder = { dialog = Dlg.NewFolder },
+                        onSort = { dialog = Dlg.Sort },
+                        onSettings = { dialog = Dlg.Settings },
+                    )
+                }
+            },
+            bottomBar = {
+                if (selecting) {
+                    SelectionToolbar(
                         vm,
                         onRename = {
                             vm.visibleItems.firstOrNull { it.path in vm.selected }?.let { dialog = Dlg.Rename(it) }
@@ -204,26 +226,19 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                             vm.selectedFiles().firstOrNull()?.takeIf { it.isFile }?.let { FileOps.openFile(context, it) }
                         },
                     )
-                    searching -> SearchBar(vm)
-                    else -> NormalBar(
-                        vm,
-                        onEmptyTrash = { dialog = Dlg.EmptyTrash },
-                        onNewFolder = { dialog = Dlg.NewFolder },
-                        onSort = { dialog = Dlg.Sort },
-                        onSettings = { dialog = Dlg.Settings },
-                    )
                 }
             },
             floatingActionButton = {
                 if (vm.clipboard.isNotEmpty() && !selecting) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SmallFloatingActionButton(onClick = { vm.clearClipboard() }) {
+                        SmallFloatingActionButton(onClick = { vm.clearClipboard() }, shape = RoundedCornerShape(16.dp)) {
                             Icon(Icons.Default.Close, contentDescription = "Отмена")
                         }
                         ExtendedFloatingActionButton(
                             text = { Text("Вставить (${vm.clipboard.size})") },
                             icon = { Icon(Icons.Default.ContentPaste, contentDescription = null) },
                             onClick = { vm.paste() },
+                            shape = RoundedCornerShape(20.dp),
                         )
                     }
                 }
@@ -233,10 +248,16 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                 if (!searching && vm.virtualTitle == null && vm.dir.path != vm.trashDir.path) Breadcrumb(vm)
 
                 val list = vm.visibleItems
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                var pulling by remember { mutableStateOf(false) }
+                LaunchedEffect(vm.loading) { if (!vm.loading) pulling = false }
+                PullToRefreshBox(
+                    isRefreshing = pulling && vm.loading,
+                    onRefresh = { pulling = true; vm.refresh() },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
                     when {
                         list.isEmpty() && (vm.loading || vm.searching) ->
-                            CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            LoadingIndicator(Modifier.align(Alignment.Center))
                         list.isEmpty() -> EmptyState(
                             if (searching && !vm.searchQuery.isNullOrBlank()) "Ничего не найдено" else "Папка пуста"
                         )
@@ -427,7 +448,22 @@ private fun NormalBar(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SelectionBar(
+private fun SelectionBar(vm: ExplorerViewModel) {
+    TopAppBar(
+        title = { Text("Выбрано: ${vm.selected.size}") },
+        navigationIcon = {
+            IconButton(onClick = { vm.clearSelection() }) { Icon(Icons.Default.Close, contentDescription = "Снять выделение") }
+        },
+        actions = {
+            IconButton(onClick = { vm.selectAll() }) { Icon(Icons.Default.SelectAll, contentDescription = "Выбрать всё") }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    )
+}
+
+/** Плавающая панель действий (M3E): капсула над нижним краем с действиями над выбранным. */
+@Composable
+private fun SelectionToolbar(
     vm: ExplorerViewModel,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -436,24 +472,29 @@ private fun SelectionBar(
     onProperties: () -> Unit,
     onOpenWith: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
-    TopAppBar(
-        title = { Text("Выбрано: ${vm.selected.size}") },
-        navigationIcon = {
-            IconButton(onClick = { vm.clearSelection() }) { Icon(Icons.Default.Close, contentDescription = "Снять выделение") }
-        },
-        actions = {
-            IconButton(onClick = { vm.selectAll() }) { Icon(Icons.Default.SelectAll, contentDescription = "Выбрать всё") }
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .shadow(6.dp, RoundedCornerShape(32.dp))
+                .clip(RoundedCornerShape(32.dp))
+                .background(cs.surfaceContainerHigh)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (vm.inTrash) {
-                IconButton(onClick = { vm.restoreSelected() }) { Icon(Icons.Default.Restore, contentDescription = "Восстановить") }
-                IconButton(onClick = onDelete) { Icon(Icons.Default.DeleteForever, contentDescription = "Удалить навсегда") }
-                return@TopAppBar
+                ToolbarButton(Icons.Default.Restore, "Восстановить") { vm.restoreSelected() }
+                ToolbarButton(Icons.Default.DeleteForever, "Удалить навсегда", onClick = onDelete)
+                return@Row
             }
-            IconButton(onClick = { vm.copySelected(cut = false) }) { Icon(Icons.Default.ContentCopy, contentDescription = "Копировать") }
-            IconButton(onClick = { vm.copySelected(cut = true) }) { Icon(Icons.Default.ContentCut, contentDescription = "Вырезать") }
-            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Удалить") }
+            ToolbarButton(Icons.Default.ContentCopy, "Копировать") { vm.copySelected(cut = false) }
+            ToolbarButton(Icons.Default.ContentCut, "Вырезать") { vm.copySelected(cut = true) }
+            ToolbarButton(Icons.Default.Delete, "Удалить", onClick = onDelete)
+            ToolbarButton(Icons.Default.Share, "Поделиться", onClick = onShare)
             Box {
-                IconButton(onClick = { more = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ещё") }
+                ToolbarButton(Icons.Default.MoreVert, "Ещё") { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     if (vm.selected.size == 1) {
                         DropdownMenuItem(
@@ -461,8 +502,6 @@ private fun SelectionBar(
                             leadingIcon = { Icon(Icons.Default.Edit, null) },
                             onClick = { more = false; onRename() },
                         )
-                    }
-                    if (vm.selected.size == 1) {
                         DropdownMenuItem(
                             text = { Text("Открыть в приложении…") },
                             leadingIcon = { Icon(Icons.Default.OpenInNew, null) },
@@ -480,16 +519,24 @@ private fun SelectionBar(
                             onClick = { more = false; onProperties() },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text("Поделиться") },
-                        leadingIcon = { Icon(Icons.Default.Share, null) },
-                        onClick = { more = false; onShare() },
-                    )
                 }
             }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    )
+        }
+    }
+}
+
+/** Кнопка панели: круглая, при нажатии «сжимается» в скруглённый квадрат. */
+@Composable
+private fun ToolbarButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val r by animateDpAsState(if (pressed) 14.dp else 24.dp, spring(0.55f, 520f), label = "tb")
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(r)).clickable(interactionSource = src, indication = LocalIndication.current, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, desc, tint = MaterialTheme.colorScheme.onSurface)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -714,13 +761,16 @@ private fun FileRow(
         item.isDir -> count?.let { "$it ${plural(it, "объект", "объекта", "объектов")}" } ?: ""
         else -> "${formatSize(item.size)} · ${formatDate(item.modified)}"
     }
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val corner by animateDpAsState(if (pressed) 12.dp else if (selected) 28.dp else 20.dp, spring(0.6f, 500f), label = "rowCorner")
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(corner))
             .background(if (selected) cs.primaryContainer else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(interactionSource = src, indication = LocalIndication.current, onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

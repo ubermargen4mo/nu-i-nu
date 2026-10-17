@@ -225,12 +225,19 @@ private fun TileGrid(tiles: List<Tile>, wide: Boolean) {
 @Composable
 private fun TileView(t: Tile, wide: Boolean) {
     val d = if (wide) 96.dp else 62.dp
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by androidx.compose.foundation.interaction.collectIsPressedAsState(src)
+    val r by androidx.compose.animation.core.animateDpAsState(
+        if (pressed) d * 0.3f else d / 2, androidx.compose.animation.core.spring(0.55f, 520f), label = "tile",
+    )
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = t.onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+            .clickable(interactionSource = src, indication = null, onClick = t.onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(d).clip(CircleShape).background(t.color),
+            Modifier.size(d).clip(RoundedCornerShape(r)).background(t.color),
             contentAlignment = Alignment.Center,
         ) {
             Icon(t.icon, null, Modifier.size(d * 0.52f), tint = Color.White)

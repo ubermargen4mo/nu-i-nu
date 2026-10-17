@@ -150,13 +150,13 @@ private fun FolderCard(kind: LibKind, folder: Library.Folder, onClick: () -> Uni
     val color = cs.onSecondaryContainer
     val ctx = LocalContext.current
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        Modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(cs.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {

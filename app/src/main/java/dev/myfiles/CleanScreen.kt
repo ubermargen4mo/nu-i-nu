@@ -72,7 +72,7 @@ import java.util.Locale
 private enum class Sheet { CACHE, UNUSED }
 
 /** Экран «Очистка»: вкладки «Анализировать» и «Очистка» с карточками, как в Cx. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CleanScreen(vm: ExplorerViewModel) {
     val ctx = LocalContext.current
@@ -116,7 +116,7 @@ fun CleanScreen(vm: ExplorerViewModel) {
 
         val d = data
         if (d == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator() }
         } else {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                 Column(
@@ -312,7 +312,7 @@ private fun CleanCard(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainer).padding(top = 14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(top = 16.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
             Text(title, fontSize = 21.sp, lineHeight = 28.sp)
             Spacer(Modifier.width(10.dp))

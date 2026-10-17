@@ -70,6 +70,37 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
+ * Связь проводника с играющей очередью: если файл переименован или перемещён,
+ * очередь получает новый путь — иначе плеер продолжит ссылаться на несуществующий файл.
+ */
+object PlayerBridge {
+    @Volatile var controller: MediaController? = null
+
+    fun pathChanged(old: java.io.File, new: java.io.File) {
+        val oldPath = old.absolutePath
+        val newPath = new.absolutePath
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val c = controller ?: return@post
+            for (i in 0 until c.mediaItemCount) {
+                val id = c.getMediaItemAt(i).mediaId
+                if (id != oldPath && !id.startsWith("$oldPath/")) continue
+                val item = Viewers.mediaItem(java.io.File(newPath + id.removePrefix(oldPath)))
+                if (i == c.currentMediaItemIndex) {
+                    val pos = c.currentPosition
+                    val play = c.playWhenReady
+                    c.replaceMediaItem(i, item)
+                    c.seekTo(i, pos)
+                    c.prepare()
+                    c.playWhenReady = play
+                } else {
+                    c.replaceMediaItem(i, item)
+                }
+            }
+        }
+    }
+}
+
+/**
  * Подключается к фоновой сессии воспроизведения и, пока в очереди что-то есть,
  * показывает мини-плеер над нижним краем экрана. Смахнуть вниз — остановить и убрать.
  */
@@ -80,8 +111,12 @@ fun MiniPlayerHost(modifier: Modifier = Modifier, onShown: (Boolean) -> Unit = {
     DisposableEffect(Unit) {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
         val f = MediaController.Builder(ctx, token).buildAsync()
-        f.addListener({ controller = runCatching { f.get() }.getOrNull() }, ContextCompat.getMainExecutor(ctx))
+        f.addListener({
+            controller = runCatching { f.get() }.getOrNull()
+            PlayerBridge.controller = controller
+        }, ContextCompat.getMainExecutor(ctx))
         onDispose {
+            PlayerBridge.controller = null
             controller = null
             MediaController.releaseFuture(f)
         }
@@ -135,7 +170,7 @@ fun MiniPlayerHost(modifier: Modifier = Modifier, onShown: (Boolean) -> Unit = {
             MiniBar(
                 title = title, artist = artist, cover = info?.cover, playing = playing, progress = progress,
                 onOpen = { ctx.startActivity(Intent(ctx, MusicPlayerActivity::class.java)) },
-                onToggle = { if (playing) c.pause() else c.play() },
+                onToggle = { if (playing) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } },
                 onNext = { c.seekToNextMediaItem() },
                 onDismiss = { c.stop(); c.clearMediaItems() },
             )

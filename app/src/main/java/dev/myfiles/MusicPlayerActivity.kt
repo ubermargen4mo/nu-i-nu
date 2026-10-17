@@ -363,9 +363,12 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
     }
 
     // Обложка: сначала из плеера, иначе читаем теги сами
-    val tagInfo by produceState<TrackInfo?>(null, currentId) {
-        value = if (currentId.isEmpty()) null else Tracks.load(currentId, 1024)
+    // Теги храним вместе с путём: после смены трека чужие данные не подставляются, пока грузятся новые
+    val tagLoaded by produceState<Pair<String, TrackInfo>?>(null, currentId) {
+        value = null
+        if (currentId.isNotEmpty()) value = currentId to Tracks.load(currentId, 1024)
     }
+    val tagInfo: TrackInfo? = tagLoaded?.takeIf { it.first == currentId }?.second
     val cover = remember(meta.artworkData?.size, currentId, tagInfo) {
         meta.artworkData?.let { bytes ->
             runCatching { decodeScaled(bytes, 1024)?.asImageBitmap() }.getOrNull()
@@ -385,6 +388,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
     var lyricsRetry by remember { mutableIntStateOf(0) }
     val onlineLyrics = remember { ViewerPrefs.onlineLyrics(context) }
     val lyricsUi by produceState<LyricsUi>(LyricsUi.Searching, currentId, tagInfo, lyricsRetry) {
+        value = LyricsUi.Searching // не показываем текст предыдущей песни, пока ищем
         if (currentId.isEmpty()) { value = LyricsUi.NotFound; return@produceState }
         val local = withContext(Dispatchers.IO) { loadLocalLyrics(currentId) }
         if (local != null) { value = LyricsUi.Ready(local, ".lrc"); return@produceState }
@@ -538,7 +542,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                     repeat = repeat,
                     onShuffle = { c.shuffleModeEnabled = !shuffle },
                     onPrev = { c.seekToPreviousMediaItem() },
-                    onPlay = { if (isPlaying) c.pause() else c.play() },
+                    onPlay = { if (isPlaying) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } },
                     onNext = { c.seekToNextMediaItem() },
                     onRepeat = {
                         c.repeatMode = when (repeat) {
@@ -633,7 +637,7 @@ private fun FavButton(on: Boolean, onClick: () -> Unit) {
 
 /** Кнопка, которая на нажатии «втягивается»: ширина растёт, радиус скругления пружинит. */
 @Composable
-private fun MorphButton(
+internal fun MorphButton(
     width: Dp,
     height: Dp,
     radiusIdle: Dp,
@@ -940,7 +944,7 @@ private fun EqBars(playing: Boolean, color: Color) {
 /** Шторка скорости: дискретная шкала 0,5×…2,0× с шагом 0,1 и чип «Питч» (тон меняется вместе со скоростью). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SpeedSheet(
+internal fun SpeedSheet(
     speed: Float,
     pitchWithSpeed: Boolean,
     onChange: (Float, Boolean) -> Unit,

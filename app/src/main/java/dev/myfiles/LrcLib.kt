@@ -28,7 +28,7 @@ object LrcLib {
     private fun cacheFile(ctx: Context, path: String): File {
         val h = MessageDigest.getInstance("SHA-1").digest(path.toByteArray())
             .joinToString("") { "%02x".format(it) }
-        return File(File(ctx.cacheDir, "lrclib").apply { mkdirs() }, "$h.lrc")
+        return File(File(ctx.cacheDir, "lrclib2").apply { mkdirs() }, "$h.lrc")
     }
 
     /** Ранее найденный текст (без сети). */

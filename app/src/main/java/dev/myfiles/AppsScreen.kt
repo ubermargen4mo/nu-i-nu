@@ -75,7 +75,7 @@ private class AppEntry(
 )
 
 /** Раздел «Программы»: список установленных приложений и действия над ними. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppsScreen(vm: ExplorerViewModel) {
     val ctx = LocalContext.current
@@ -150,7 +150,7 @@ fun AppsScreen(vm: ExplorerViewModel) {
         Box(Modifier.padding(padding).fillMaxSize()) {
             val all = apps
             if (all == null) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                androidx.compose.material3.LoadingIndicator(Modifier.align(Alignment.Center))
             } else {
                 val q = query?.trim().orEmpty()
                 val list = all.filter { (tab == 1 || it.user) && (q.isEmpty() || it.label.contains(q, true) || it.pkg.contains(q, true)) }

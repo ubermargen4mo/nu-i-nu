@@ -40,12 +40,28 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     )
     private var dlAsc by mutableStateOf(prefs.getBoolean("dl_asc", false))
 
-    private val inDownloads: Boolean
-        get() = route == Route.Files && virtualLoader == null && dir.absolutePath == downloadsPath
+    // Корень основной памяти — тоже своя сортировка: по умолчанию по имени
+    private val rootPath: String = FileOps.storageRoots(app).first().file.absolutePath
+    private var rootSort by mutableStateOf(
+        SortBy.entries.firstOrNull { it.name == prefs.getString("root_sort", null) } ?: SortBy.NAME
+    )
+    private var rootAsc by mutableStateOf(prefs.getBoolean("root_asc", true))
 
-    /** Сортировка текущей папки (для «Загрузок» своя, для остальных общая). */
-    val sortBy: SortBy get() = if (inDownloads) dlSort else baseSort
-    val ascending: Boolean get() = if (inDownloads) dlAsc else baseAsc
+    private enum class Scope { BASE, DOWNLOADS, ROOT }
+
+    private val scope: Scope
+        get() = when {
+            route != Route.Files || virtualLoader != null -> Scope.BASE
+            dir.absolutePath == downloadsPath -> Scope.DOWNLOADS
+            dir.absolutePath == rootPath -> Scope.ROOT
+            else -> Scope.BASE
+        }
+
+    /** Сортировка текущей папки: у «Загрузок» и корня основной памяти своя, у остальных общая. */
+    val sortBy: SortBy
+        get() = when (scope) { Scope.DOWNLOADS -> dlSort; Scope.ROOT -> rootSort; Scope.BASE -> baseSort }
+    val ascending: Boolean
+        get() = when (scope) { Scope.DOWNLOADS -> dlAsc; Scope.ROOT -> rootAsc; Scope.BASE -> baseAsc }
     var showHidden by mutableStateOf(prefs.getBoolean("hidden", false)); private set
     var grid by mutableStateOf(prefs.getBoolean("grid", false)); private set
 
@@ -294,7 +310,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
             val errors = mutableListOf<String>()
             for (f in files) {
                 try {
-                    if (cut) FileOps.move(f, target) else FileOps.copy(f, target)
+                    if (cut) PlayerBridge.pathChanged(f, FileOps.move(f, target)) else FileOps.copy(f, target)
                     ok++
                 } catch (e: Exception) {
                     errors += e.message ?: f.name
@@ -388,7 +404,8 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(item: FileItem, newName: String) {
         selected = emptySet()
         runOp {
-            FileOps.rename(item.file, newName)
+            val renamed = FileOps.rename(item.file, newName)
+            PlayerBridge.pathChanged(item.file, renamed)
             "Переименовано"
         }
     }
@@ -453,14 +470,19 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Настройки вида ----------
 
     fun setSort(by: SortBy, asc: Boolean) {
-        if (inDownloads) {
-            dlSort = by
-            dlAsc = asc
-            prefs.edit().putString("dl_sort", by.name).putBoolean("dl_asc", asc).apply()
-        } else {
-            baseSort = by
-            baseAsc = asc
-            prefs.edit().putString("sort", by.name).putBoolean("asc", asc).apply()
+        when (scope) {
+            Scope.DOWNLOADS -> {
+                dlSort = by; dlAsc = asc
+                prefs.edit().putString("dl_sort", by.name).putBoolean("dl_asc", asc).apply()
+            }
+            Scope.ROOT -> {
+                rootSort = by; rootAsc = asc
+                prefs.edit().putString("root_sort", by.name).putBoolean("root_asc", asc).apply()
+            }
+            Scope.BASE -> {
+                baseSort = by; baseAsc = asc
+                prefs.edit().putString("sort", by.name).putBoolean("asc", asc).apply()
+            }
         }
         refresh()
     }

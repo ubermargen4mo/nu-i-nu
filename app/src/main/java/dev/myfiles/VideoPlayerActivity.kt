@@ -16,6 +16,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.media3.common.PlaybackParameters
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -364,15 +371,15 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(28.dp))
                     .background(Color.Black.copy(alpha = 0.7f))
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
             ) {
                 Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
         }
 
-        // Верхняя панель
+        // Верхняя панель (M3E: круглая кнопка «назад», название в капсуле, группа действий)
         AnimatedVisibility(
             visible = controls && !locked,
             modifier = Modifier.align(Alignment.TopStart),
@@ -382,102 +389,105 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
                     .statusBarsPadding()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Color.White)
+                GlassButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onBack)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { dialog = VDlg.Speed; interaction++ }) {
-                    Icon(Icons.Default.Speed, contentDescription = "Скорость", tint = Color.White)
-                }
-                IconButton(onClick = { dialog = VDlg.Subs; interaction++ }) {
-                    Icon(Icons.Default.Subtitles, contentDescription = "Субтитры", tint = Color.White)
-                }
-                IconButton(onClick = { dialog = VDlg.Audio; interaction++ }) {
-                    Icon(Icons.Default.Audiotrack, contentDescription = "Звуковые дорожки", tint = Color.White)
-                }
-                IconButton(onClick = {
-                    orientation = (orientation + 1) % 3
-                    activity.requestedOrientation = when (orientation) {
-                        1 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                        2 -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                    hud = when (orientation) {
-                        1 -> "Горизонтально"
-                        2 -> "Вертикально"
-                        else -> "Автоповорот"
-                    }
-                    interaction++
-                }) {
-                    Icon(Icons.Default.ScreenRotation, contentDescription = "Повернуть экран", tint = Color.White)
-                }
-                IconButton(onClick = { locked = true; interaction++ }) {
-                    Icon(Icons.Default.Lock, contentDescription = "Заблокировать", tint = Color.White)
-                }
-                Box {
-                    IconButton(onClick = { menu = true; interaction++ }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Ещё", tint = Color.White)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Заполнить экран") },
-                            leadingIcon = { Checkbox(checked = fill, onCheckedChange = null) },
-                            onClick = { fill = !fill },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Размер субтитров") },
-                            onClick = { menu = false; dialog = VDlg.SubSize },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Перемотка двойным тапом: ${seekMs / 1000} с") },
-                            onClick = { menu = false; dialog = VDlg.Seek },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Открыть в другом плеере") },
-                            onClick = {
-                                menu = false
-                                if (currentId.isNotEmpty()) FileOps.openFile(context, File(currentId))
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Свойства") },
-                            onClick = { menu = false; dialog = VDlg.Details },
-                        )
+                Row(
+                    Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassButton(Icons.Default.Subtitles, "Субтитры", { dialog = VDlg.Subs; interaction++ }, flat = true)
+                    GlassButton(Icons.Default.Audiotrack, "Звуковые дорожки", { dialog = VDlg.Audio; interaction++ }, flat = true)
+                    GlassButton(Icons.Default.ScreenRotation, "Повернуть экран", {
+                        orientation = (orientation + 1) % 3
+                        activity.requestedOrientation = when (orientation) {
+                            1 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            2 -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        }
+                        hud = when (orientation) {
+                            1 -> "Горизонтально"
+                            2 -> "Вертикально"
+                            else -> "Автоповорот"
+                        }
+                        interaction++
+                    }, flat = true)
+                    GlassButton(Icons.Default.Lock, "Заблокировать", { locked = true; interaction++ }, flat = true)
+                    Box {
+                        GlassButton(Icons.Default.MoreVert, "Ещё", { menu = true; interaction++ }, flat = true)
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Заполнить экран") },
+                                leadingIcon = { Checkbox(checked = fill, onCheckedChange = null) },
+                                onClick = { fill = !fill },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Размер субтитров") },
+                                onClick = { menu = false; dialog = VDlg.SubSize },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Перемотка двойным тапом: ${seekMs / 1000} с") },
+                                onClick = { menu = false; dialog = VDlg.Seek },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Открыть в другом плеере") },
+                                onClick = {
+                                    menu = false
+                                    if (currentId.isNotEmpty()) FileOps.openFile(context, File(currentId))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Свойства") },
+                                onClick = { menu = false; dialog = VDlg.Details },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Нижняя панель
+        // Нижняя панель (M3E: волнистая шкала, морфящиеся кнопки, «пилюли» скорости и формата кадра)
         AnimatedVisibility(
             visible = controls && !locked,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
+            val cs = MaterialTheme.colorScheme
+            val glass = Color.White.copy(alpha = 0.16f)
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
                     .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
             ) {
                 val total = duration.coerceAtLeast(1L).toFloat()
                 SeekBar(
-                    wavy = false,
-                    activeColor = Color.White,
+                    wavy = true,
+                    playing = isPlaying,
+                    activeColor = cs.primary,
                     inactiveColor = Color.White.copy(alpha = 0.3f),
                     value = dragPos ?: (position / total).coerceIn(0f, 1f),
                     onValueChange = { dragPos = it; interaction++ },
@@ -486,24 +496,24 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                         dragPos = null
                     },
                 )
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                Row(Modifier.fillMaxWidth()) {
                     val shown = dragPos?.let { (it * total).toLong() } ?: position
-                    Text(formatTime(shown), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Text(formatTime(shown), color = Color.White, style = MaterialTheme.typography.labelLarge)
                     Box(Modifier.weight(1f))
-                    Text(formatTime(duration), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Text("−" + formatTime((duration - shown).coerceAtLeast(0L)), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge)
                 }
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { exo.seekToPreviousMediaItem(); interaction++ }) {
-                        Icon(Icons.Default.SkipPrevious, "Предыдущее", tint = Color.White, modifier = Modifier.size(32.dp))
+                    MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { exo.seekToPreviousMediaItem(); interaction++ }) {
+                        Icon(Icons.Default.SkipPrevious, "Предыдущее", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
-                    IconButton(onClick = { seekBy(-seekMs); interaction++ }) {
-                        Icon(Icons.Default.Replay10, "Назад", tint = Color.White, modifier = Modifier.size(32.dp))
+                    MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { seekBy(-seekMs); interaction++ }) {
+                        Icon(Icons.Default.Replay10, "Назад", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
-                    IconButton(onClick = { togglePlay() }, modifier = Modifier.size(64.dp)) {
+                    MorphButton(88.dp, 72.dp, 36.dp, 24.dp, isPlaying, cs.primary, onClick = { togglePlay() }) {
                         Icon(
                             when {
                                 ended -> Icons.Default.Replay
@@ -511,16 +521,31 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                                 else -> Icons.Default.PlayArrow
                             },
                             contentDescription = "Играть / пауза",
-                            tint = Color.White,
-                            modifier = Modifier.size(48.dp),
+                            tint = cs.onPrimary,
+                            modifier = Modifier.size(40.dp),
                         )
                     }
-                    IconButton(onClick = { seekBy(seekMs); interaction++ }) {
-                        Icon(Icons.Default.Forward10, "Вперёд", tint = Color.White, modifier = Modifier.size(32.dp))
+                    MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { seekBy(seekMs); interaction++ }) {
+                        Icon(Icons.Default.Forward10, "Вперёд", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
-                    IconButton(onClick = { exo.seekToNextMediaItem(); interaction++ }) {
-                        Icon(Icons.Default.SkipNext, "Следующее", tint = Color.White, modifier = Modifier.size(32.dp))
+                    MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { exo.seekToNextMediaItem(); interaction++ }) {
+                        Icon(Icons.Default.SkipNext, "Следующее", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
+                }
+                // Соединённая группа: скорость · формат кадра
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val speedLabel = (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString().replace('.', ',')) + "×"
+                    GroupPill(
+                        speedLabel, Icons.Default.Speed, speed != 1f,
+                        RoundedCornerShape(26.dp, 8.dp, 8.dp, 26.dp), Modifier.weight(1f),
+                    ) { dialog = VDlg.Speed; interaction++ }
+                    GroupPill(
+                        if (fill) "Заполнить" else "По размеру", Icons.Default.AspectRatio, fill,
+                        RoundedCornerShape(8.dp, 26.dp, 26.dp, 8.dp), Modifier.weight(1f),
+                    ) { fill = !fill; interaction++ }
                 }
             }
         }
@@ -571,20 +596,11 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
 
     when (dialog) {
         null -> Unit
-        VDlg.Speed -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Скорость воспроизведения") },
-            text = {
-                Column {
-                    SPEEDS.forEach { s ->
-                        RadioRow(label = "${s}x", selected = speed == s) {
-                            exo.setPlaybackSpeed(s)
-                            dialog = null
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text("Закрыть") } },
+        VDlg.Speed -> SpeedSheet(
+            speed = speed,
+            pitchWithSpeed = exo.playbackParameters.pitch != 1f,
+            onChange = { sp, pitchOn -> exo.playbackParameters = PlaybackParameters(sp, if (pitchOn) sp else 1f) },
+            onDismiss = { dialog = null },
         )
         VDlg.Audio -> TracksDialog(exo, C.TRACK_TYPE_AUDIO) { dialog = null }
         VDlg.Subs -> TracksDialog(exo, C.TRACK_TYPE_TEXT) { dialog = null }
@@ -677,4 +693,52 @@ private fun TracksDialog(exo: ExoPlayer, type: Int, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
     )
+}
+
+
+// ======================= M3E-элементы поверх видео =======================
+
+/** Круглая «стеклянная» кнопка поверх видео; [flat] — без собственной подложки (внутри группы). */
+@Composable
+private fun GlassButton(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit, flat: Boolean = false) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(if (flat) Color.Transparent else Color.White.copy(alpha = 0.14f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, desc, tint = Color.White, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** Кнопка соединённой группы: у крайних — большие внешние углы, между ними — по 8dp; выбранная заливается акцентом. */
+@Composable
+private fun GroupPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    shape: androidx.compose.ui.graphics.Shape,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val bg by androidx.compose.animation.animateColorAsState(
+        if (selected) cs.primary else Color.White.copy(alpha = 0.16f), label = "pill",
+    )
+    val fg = if (selected) cs.onPrimary else Color.White
+    Row(
+        modifier
+            .height(52.dp)
+            .clip(if (selected) RoundedCornerShape(26.dp) else shape)
+            .background(bg)
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = fg, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    }
 }
