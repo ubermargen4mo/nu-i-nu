@@ -1,6 +1,7 @@
 package dev.myfiles
 
 import android.os.Environment
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
@@ -226,7 +227,7 @@ private fun TileGrid(tiles: List<Tile>, wide: Boolean) {
 private fun TileView(t: Tile, wide: Boolean) {
     val d = if (wide) 96.dp else 62.dp
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by androidx.compose.foundation.interaction.collectIsPressedAsState(src)
+    val pressed by src.collectIsPressedAsState()
     val r by androidx.compose.animation.core.animateDpAsState(
         if (pressed) d * 0.3f else d / 2, androidx.compose.animation.core.spring(0.55f, 520f), label = "tile",
     )
