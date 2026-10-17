@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,9 +52,25 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
+    private val vm: ExplorerViewModel by viewModels()
+
+    /** Вернуть выбранные файлы приложению, которое запросило выбор. */
+    fun finishPick(files: List<java.io.File>) {
+        if (files.isEmpty()) return
+        setResult(RESULT_OK, PickRequest.resultIntent(this, files))
+        finish()
+    }
+
+    /** Вернуть выбранную папку (ACTION_OPEN_DOCUMENT_TREE). */
+    fun finishTree(dir: java.io.File) {
+        setResult(RESULT_OK, PickRequest.treeResult(this, dir))
+        finish()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         edgeToEdgeDark()
         super.onCreate(savedInstanceState)
+        vm.pick = PickRequest.from(intent)
         setContent {
             FilesTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

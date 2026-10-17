@@ -178,14 +178,25 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
     val selecting = vm.selected.isNotEmpty()
     val searching = vm.searchQuery != null
 
+    val pick = vm.pick
     val onItemClick: (FileItem) -> Unit = { item ->
         when {
+            pick != null && item.isDir -> vm.navigate(item.file)
+            pick != null && pick.tree -> Unit
+            pick != null && pick.multiple -> vm.toggleSelect(item.path)
+            pick != null -> (context as? MainActivity)?.finishPick(listOf(item.file))
             selecting -> vm.toggleSelect(item.path)
             item.isDir -> vm.navigate(item.file)
             else -> Viewers.open(context, item.file, vm.sortBy, vm.ascending, vm.showHidden)
         }
     }
-    val onItemLong: (FileItem) -> Unit = { item -> vm.toggleSelect(item.path) }
+    val onItemLong: (FileItem) -> Unit = { item ->
+        when {
+            pick == null -> vm.toggleSelect(item.path)
+            pick.multiple && !item.isDir -> vm.toggleSelect(item.path)
+            else -> Unit
+        }
+    }
 
     run {
         Scaffold(
@@ -205,7 +216,29 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                 }
             },
             bottomBar = {
-                if (selecting) {
+                if (pick != null && pick.tree) {
+                    if (vm.virtualTitle == null && vm.route == Route.Files) {
+                        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.Center) {
+                            ExtendedFloatingActionButton(
+                                text = { Text("Выбрать эту папку") },
+                                icon = { Icon(Icons.Default.Check, contentDescription = null) },
+                                onClick = { (context as? MainActivity)?.finishTree(vm.dir) },
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                        }
+                    }
+                } else if (pick != null) {
+                    if (selecting) {
+                        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.Center) {
+                            ExtendedFloatingActionButton(
+                                text = { Text("Выбрать (${vm.selected.size})") },
+                                icon = { Icon(Icons.Default.Check, contentDescription = null) },
+                                onClick = { (context as? MainActivity)?.finishPick(vm.selectedFiles().filter { it.isFile }) },
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                        }
+                    }
+                } else if (selecting) {
                     SelectionToolbar(
                         vm,
                         onRename = {
@@ -245,6 +278,14 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
+                if (pick != null) {
+                    Text(
+                        if (pick.tree) "Откройте нужную папку и нажмите «Выбрать эту папку»" else if (pick.multiple) "Выберите файлы: нажмите и отметьте нужные" else "Выберите файл",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 2.dp),
+                    )
+                }
                 if (!searching && vm.virtualTitle == null && vm.dir.path != vm.trashDir.path) Breadcrumb(vm)
 
                 val list = vm.visibleItems
@@ -576,7 +617,8 @@ private fun SearchBar(vm: ExplorerViewModel) {
 
 @Composable
 private fun Breadcrumb(vm: ExplorerViewModel) {
-    val root = vm.crumbRoot()
+    val shortcut = vm.shortcutRoot
+    val root = if (shortcut != null) StorageRoot(shortcut.name, shortcut) else vm.crumbRoot()
     val segments = remember(vm.dir, root) {
         runCatching {
             val rel = vm.dir.relativeTo(root.file).path
@@ -599,6 +641,7 @@ private fun Breadcrumb(vm: ExplorerViewModel) {
             IconButton(onClick = { vm.navigate(root.file) }, modifier = Modifier.size(40.dp)) {
                 Icon(
                     when {
+                        shortcut != null -> if (shortcut.path == vm.downloadsDir.path) Icons.Default.Download else Icons.Default.Star
                         root.file.path == "/" -> Icons.Default.Memory
                         root.file == vm.roots.first().file -> Icons.Default.PhoneAndroid
                         else -> Icons.Default.SdStorage
@@ -735,6 +778,17 @@ private fun FileIcon(item: FileItem, selected: Boolean, modifier: Modifier, icon
                 modifier = Modifier.fillMaxSize(),
             )
             item.isDir -> Icon(folderIcon(item.name), null, Modifier.size(iconSize), tint = color)
+            item.kind == Kind.AUDIO || item.kind == Kind.APK -> {
+                val art by produceState<ImageBitmap?>(null, item.path, item.modified) {
+                    value = if (item.kind == Kind.AUDIO) AppIcons.forAudio(item.file) else AppIcons.forApk(context, item.file)
+                }
+                val img = art
+                when {
+                    img == null -> Icon(kindIcon(item.kind), null, Modifier.size(iconSize), tint = color)
+                    item.kind == Kind.AUDIO -> Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else -> Image(img, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+                }
+            }
             else -> Icon(kindIcon(item.kind), null, Modifier.size(iconSize), tint = color)
         }
     }

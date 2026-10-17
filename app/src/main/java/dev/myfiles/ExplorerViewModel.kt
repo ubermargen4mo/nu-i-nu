@@ -3,6 +3,7 @@ package dev.myfiles
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -82,6 +83,11 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Главный экран и разделы ----------
 
     var route by mutableStateOf<Route>(Route.Home); private set
+    /** Вкладка главного экрана (0 — локально, 1 — библиотека): возвращаемся туда же, откуда ушли. */
+    var homeTab by mutableIntStateOf(0)
+    /** Папка, открытая ярлыком с главного экрана: путь в шапке начинается с неё, «назад» ведёт на главную. */
+    var shortcutRoot by mutableStateOf<File?>(null); private set
+    val downloadsDir: File get() = File(downloadsPath)
     var virtualTitle by mutableStateOf<String?>(null); private set
     private var virtualLoader: ((Boolean, SortBy, Boolean) -> List<FileItem>)? = null
     private var returnTo: Route = Route.Home
@@ -105,8 +111,15 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Производные значения ----------
 
+    /** Не null, если приложение открыто для выбора файла другим приложением. */
+    var pick: PickRequest? = null
+
     val visibleItems: List<FileItem>
-        get() = if (searchQuery.isNullOrBlank()) items else (searchResults ?: emptyList())
+        get() {
+            val all = if (searchQuery.isNullOrBlank()) items else (searchResults ?: emptyList())
+            val p = pick ?: return all
+            return if (p.tree) all.filter { it.isDir } else all.filter { it.isDir || p.accepts(it.file) }
+        }
 
     fun currentRoot(): StorageRoot = roots.firstOrNull {
         dir.path == it.file.path || dir.path.startsWith(it.file.path + File.separator)
@@ -140,7 +153,16 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Навигация ----------
 
+    /** Открыть папку ярлыком с главного экрана. */
+    fun openShortcut(target: File) {
+        shortcutRoot = target
+        navigate(target)
+    }
+
     fun navigate(target: File) {
+        shortcutRoot?.let { sc ->
+            if (target.path != sc.path && !target.path.startsWith(sc.path + File.separator)) shortcutRoot = null
+        }
         closeSearch()
         selected = emptySet()
         virtualLoader = null
@@ -183,6 +205,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun goHome() {
+        shortcutRoot = null
         closeSearch()
         selected = emptySet()
         virtualTitle = null
@@ -216,14 +239,14 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         when {
             selected.isNotEmpty() -> clearSelection()
             searchQuery != null -> closeSearch()
-            route != Route.Files -> route = Route.Home
+            route != Route.Files -> goHome()
             virtualTitle != null -> {
                 val r = returnTo
                 virtualTitle = null
                 virtualLoader = null
                 route = r
             }
-            dir.path == trashDir.path || atRoot -> route = Route.Home
+            dir.path == trashDir.path || atRoot || dir.path == shortcutRoot?.path -> goHome()
             else -> goUp()
         }
     }
@@ -247,6 +270,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun goUp() {
+        if (dir.path == shortcutRoot?.path) { goHome(); return }
         dir.parentFile?.let { navigate(it) }
     }
 
