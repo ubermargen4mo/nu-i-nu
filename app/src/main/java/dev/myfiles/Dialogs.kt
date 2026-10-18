@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -487,7 +488,7 @@ fun ApkDialog(file: File, onInstall: () -> Unit, onDismiss: () -> Unit) {
                 if (img != null) {
                     androidx.compose.foundation.Image(img, null, Modifier.size(44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
                 } else {
-                    Icon(androidx.compose.material.icons.Icons.Default.Android, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Default.Android, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
