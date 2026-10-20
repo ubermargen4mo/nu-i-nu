@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -105,20 +107,39 @@ fun ExplorerApp() {
         val vm: ExplorerViewModel = viewModel()
         BackHandler(enabled = vm.route != Route.Home || vm.selected.isNotEmpty()) { vm.back() }
         var miniShown by remember { mutableStateOf(false) }
-        Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.weight(1f).fillMaxWidth()
-                    .then(if (miniShown) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
-            ) {
-                when (val r = vm.route) {
-                    Route.Home -> HomeScreen(vm)
-                    Route.Files -> ExplorerScreen(vm)
-                    Route.Apps -> AppsScreen(vm)
-                    Route.Clean -> CleanScreen(vm)
-                    is Route.Library -> LibraryScreen(vm, r.kind)
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+        val onHome = vm.route == Route.Home
+        val dock = onHome && !wide          // телефон: плавающая пилюля внизу
+        val rail = onHome && wide           // планшет: боковое меню слева
+        Row(Modifier.fillMaxSize()) {
+            if (rail) HomeRail(vm)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .then(if (miniShown || dock) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+                ) {
+                    when (val r = vm.route) {
+                        Route.Home -> HomeScreen(vm, wide)
+                        Route.Files -> ExplorerScreen(vm)
+                        Route.Apps -> AppsScreen(vm)
+                        Route.Clean -> CleanScreen(vm)
+                        is Route.Library -> LibraryScreen(vm, r.kind)
+                    }
+                }
+                // мини-плеер и пилюля — один блок: у плеера скруглены только верхние углы, у пилюли только нижние
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding()
+                        .then(if (dock) Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp) else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        MiniPlayerHost(Modifier, attached = dock, onShown = { miniShown = it })
+                        if (dock) HomeNavPill(vm, flatTop = miniShown)
+                    }
+                    if (dock) HomeSearchButton(vm)
                 }
             }
-            MiniPlayerHost(Modifier.navigationBarsPadding(), onShown = { miniShown = it })
         }
     } else {
         PermissionScreen()

@@ -106,7 +106,8 @@ object PlayerBridge {
  * показывает мини-плеер над нижним краем экрана. Смахнуть вниз — остановить и убрать.
  */
 @Composable
-fun MiniPlayerHost(modifier: Modifier = Modifier, onShown: (Boolean) -> Unit = {}) {
+fun MiniPlayerHost(modifier: Modifier = Modifier, attached: Boolean = false, onShown: (Boolean) -> Unit = {}) {
+    val baseBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val ctx = LocalContext.current
     var controller by remember { mutableStateOf<MediaController?>(null) }
     DisposableEffect(Unit) {
@@ -170,6 +171,7 @@ fun MiniPlayerHost(modifier: Modifier = Modifier, onShown: (Boolean) -> Unit = {
         CoverTheme(if (useCover) info?.cover else null) {
             MiniBar(
                 title = title, artist = artist, cover = info?.cover, playing = playing, progress = progress,
+                attached = attached, bg = baseBg,
                 onOpen = { ctx.startActivity(Intent(ctx, MusicPlayerActivity::class.java)) },
                 onToggle = { if (playing) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } },
                 onPrev = { c.seekToPreviousMediaItem() },
@@ -187,6 +189,8 @@ private fun MiniBar(
     cover: androidx.compose.ui.graphics.ImageBitmap?,
     playing: Boolean,
     progress: Float,
+    attached: Boolean,
+    bg: Color,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
     onPrev: () -> Unit,
@@ -198,7 +202,7 @@ private fun MiniBar(
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .then(if (attached) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { drag = 0f },
@@ -211,9 +215,9 @@ private fun MiniBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(72.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(cs.surfaceContainerHigh)
+                .height(if (attached) 64.dp else 72.dp)
+                .clip(if (attached) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(28.dp))
+                .background(bg)
                 .clickable(onClick = onOpen)
                 .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

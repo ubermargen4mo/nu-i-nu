@@ -3,6 +3,7 @@ package dev.myfiles
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -86,6 +87,10 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     var route by mutableStateOf<Route>(Route.Home); private set
     /** Вкладка главного экрана (0 — локально, 1 — библиотека): возвращаемся туда же, откуда ушли. */
     var homeTab by mutableIntStateOf(0)
+    /** Положение страницы главной с долей свайпа (для плавной подсветки в нижней пилюле и боковом меню). */
+    var homePos by mutableFloatStateOf(0f)
+    /** Запрос «перейти на вкладку»: пилюля и боковое меню пишут сюда, главный экран листает страницу и сбрасывает в -1. */
+    var homeGoto by mutableIntStateOf(-1)
     /** Папка, открытая ярлыком с главного экрана: путь в шапке начинается с неё, «назад» ведёт на главную. */
     var shortcutRoot by mutableStateOf<File?>(null); private set
     val downloadsDir: File get() = File(downloadsPath)

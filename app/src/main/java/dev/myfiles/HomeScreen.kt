@@ -106,31 +106,58 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
 
-// Приглушённые цвета значков
-private val cStorage = Color(0xFFC99A3E)
-private val cSystem = Color(0xFF59616F)
-private val cDownloads = Color(0xFF4F8FCB)
-private val cApps = Color(0xFF7FA65A)
-private val cStar = Color(0xFFBBA23F)
-private val cPhoto = Color(0xFF8A5AA0)
-private val cAudio = Color(0xFF3F9488)
-private val cVideo = Color(0xFFB25555)
-private val cDocs = Color(0xFF4F78B0)
-private val cRecent = Color(0xFF6E8480)
-private val cClean = Color(0xFFC0743F)
-private val cCamera = Color(0xFF6A62C4)
+// Цвета значков берутся из системной палитры (Material You): индексы выбирают пару «фон / значок»
+private const val A_PRIMARY = 0
+private const val A_SECONDARY = 1
+private const val A_TERTIARY = 2
+private const val A_PRIMARY_C = 3
+private const val A_SECONDARY_C = 4
+private const val A_TERTIARY_C = 5
+
+private val cStorage = A_PRIMARY
+private val cSystem = A_SECONDARY_C
+private val cDownloads = A_PRIMARY
+private val cApps = A_TERTIARY
+private val cStar = A_SECONDARY
+private val cPhoto = A_TERTIARY
+private val cAudio = A_SECONDARY
+private val cVideo = A_PRIMARY_C
+private val cDocs = A_SECONDARY_C
+private val cRecent = A_SECONDARY_C
+private val cClean = A_PRIMARY_C
+private val cCamera = A_TERTIARY
+
+@Composable
+private fun accentColors(i: Int): Pair<Color, Color> {
+    val cs = MaterialTheme.colorScheme
+    return when (i) {
+        A_PRIMARY -> cs.primary to cs.onPrimary
+        A_SECONDARY -> cs.secondary to cs.onSecondary
+        A_TERTIARY -> cs.tertiary to cs.onTertiary
+        A_PRIMARY_C -> cs.primaryContainer to cs.onPrimaryContainer
+        A_SECONDARY_C -> cs.secondaryContainer to cs.onSecondaryContainer
+        else -> cs.tertiaryContainer to cs.onTertiaryContainer
+    }
+}
+
+@Composable
+private fun IconDot(icon: ImageVector, accent: Int, size: Dp = 40.dp) {
+    val (bg, fg) = accentColors(accent)
+    Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(size * 0.56f), tint = fg)
+    }
+}
 
 /**
- * Главный экран: три страницы (Главная · Библиотека · Файлы), которые листаются свайпом,
- * и плавающая нижняя пилюля с вкладками и отдельной кнопкой поиска.
+ * Главный экран: три страницы (Главная · Библиотека · Файлы), которые листаются свайпом.
+ * Навигация вынесена наружу: на телефоне это нижняя пилюля ([HomeNavPill]), на планшете — боковое меню ([HomeRail]).
  * Иерархия как в iOS (крупный заголовок, секции, сгруппированные списки), формы и пружины — Material 3 Expressive.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun HomeScreen(vm: ExplorerViewModel) {
+fun HomeScreen(vm: ExplorerViewModel, wide: Boolean) {
     val cs = MaterialTheme.colorScheme
     var settings by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     LifecycleResumeEffect(Unit) {
         vm.loadStats()
@@ -138,12 +165,23 @@ fun HomeScreen(vm: ExplorerViewModel) {
     }
 
     val pager = rememberPagerState(initialPage = vm.homeTab.coerceIn(0, 2)) { 3 }
-    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { vm.homeTab = it } }
-    BackHandler(enabled = pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0, animationSpec = spring(0.85f, 300f)) } }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect {
+            vm.homePos = it
+            vm.homeTab = pager.currentPage
+        }
+    }
+    LaunchedEffect(vm.homeGoto) {
+        val i = vm.homeGoto
+        if (i >= 0) {
+            vm.homeGoto = -1
+            pager.animateScrollToPage(i, animationSpec = spring(0.85f, 300f))
+        }
+    }
+    BackHandler(enabled = pager.currentPage != 0) { vm.homeGoto = 0 }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(cs.background)) {
-        val wide = maxWidth >= 600.dp
-        val side = if (wide) 32.dp else 20.dp
+    val side = if (wide) 28.dp else 16.dp
+    Box(Modifier.fillMaxSize().background(cs.background)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
             when (page) {
                 0 -> HomePage(vm, wide, side) { settings = true }
@@ -151,18 +189,7 @@ fun HomeScreen(vm: ExplorerViewModel) {
                 else -> FilesPage(vm, wide, side) { settings = true }
             }
         }
-        NavPill(
-            pager,
-            onSelect = { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = spring(0.85f, 300f)) } },
-            onSearch = { vm.searchEverywhere() },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 560.dp)
-                .navigationBarsPadding()
-                .padding(start = side, end = side, bottom = 12.dp),
-        )
     }
-
     if (settings) SettingsDialog { settings = false }
 }
 
@@ -178,40 +205,35 @@ private fun PageList(
 ) {
     var menu by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.fillMaxHeight().widthIn(max = 760.dp).statusBarsPadding(),
-            contentPadding = PaddingValues(start = side, end = side, bottom = 128.dp),
-        ) {
-            item {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        Box {
-                            Box(
-                                Modifier.size(48.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
-                                    .border(1.dp, cs.onSurface.copy(alpha = 0.12f), CircleShape)
-                                    .clickable { menu = true },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.MoreVert, "Ещё") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Настройки") }, onClick = { menu = false; onSettings() })
-                                DropdownMenuItem(
-                                    text = { Text("Скрытые файлы") },
-                                    leadingIcon = { Checkbox(checked = vm.showHidden, onCheckedChange = null) },
-                                    onClick = { vm.toggleHidden() },
-                                )
-                            }
-                        }
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = side, end = side, bottom = 20.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold,
+                    color = cs.onSurface, modifier = Modifier.weight(1f),
+                )
+                Box {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
+                            .clickable { menu = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.MoreVert, "Ещё", Modifier.size(22.dp)) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Настройки") }, onClick = { menu = false; onSettings() })
+                        DropdownMenuItem(
+                            text = { Text("Скрытые файлы") },
+                            leadingIcon = { Checkbox(checked = vm.showHidden, onCheckedChange = null) },
+                            onClick = { vm.toggleHidden() },
+                        )
                     }
-                    Text(
-                        title,
-                        fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold,
-                        color = cs.onSurface, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
-                    )
                 }
             }
-            content()
         }
+        content()
     }
 }
 
@@ -219,9 +241,9 @@ private fun PageList(
 private fun SectionTitle(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 8.dp, top = 28.dp, bottom = 10.dp),
+        modifier = Modifier.padding(start = 6.dp, top = 20.dp, bottom = 8.dp),
     )
 }
 
@@ -245,34 +267,37 @@ private fun HomePage(vm: ExplorerViewModel, wide: Boolean, side: Dp, onSettings:
         item {
             val pager = rememberPagerState { 2 }
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(cs.surfaceContainerHigh)
-                    .padding(top = 22.dp, bottom = 14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(cs.surfaceContainerHigh)
+                    .padding(top = 18.dp, bottom = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { page ->
                     if (page == 0) StoragePage(vm, wide) else RamPage(vm, wide)
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 PagerDots(pager.currentPage, 2)
             }
         }
         item { SectionTitle("Быстрый доступ") }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickCard("Загрузки", Icons.Rounded.Download, cDownloads, Modifier.weight(1f)) { vm.openShortcut(downloads) }
-                    QuickCard("Новые файлы", Icons.Rounded.History, cRecent, Modifier.weight(1f)) { vm.openRecent() }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickCard("Программы", Icons.Rounded.Android, cApps, Modifier.weight(1f)) { vm.openApps() }
-                    QuickCard("Очистка", Icons.Rounded.Brush, cClean, Modifier.weight(1f)) { vm.openClean() }
+            val quick = listOf(
+                Quick("Загрузки", Icons.Rounded.Download, cDownloads) { vm.openShortcut(downloads) },
+                Quick("Новые файлы", Icons.Rounded.History, cRecent) { vm.openRecent() },
+                Quick("Программы", Icons.Rounded.Android, cApps) { vm.openApps() },
+                Quick("Очистка", Icons.Rounded.Brush, cClean) { vm.openClean() },
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                quick.chunked(if (wide) 4 else 2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { q -> QuickCard(q, Modifier.weight(1f)) }
+                    }
                 }
             }
         }
         if (recent.isNotEmpty()) {
             item { SectionTitle("Недавние") }
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
                     items(recent, key = { it.path }) { f ->
                         RecentCard(f) {
                             if (Viewers.hasInternalFile(ctx, f.file)) Viewers.open(ctx, f.file, SortBy.DATE, false, false)
@@ -296,39 +321,39 @@ private fun HomePage(vm: ExplorerViewModel, wide: Boolean, side: Dp, onSettings:
     }
 }
 
-/** Крупная карточка быстрого доступа: при нажатии скругление меняется (пружина). */
+private class Quick(val label: String, val icon: ImageVector, val accent: Int, val onClick: () -> Unit)
+
+/** Карточка быстрого доступа: при нажатии скругление меняется (пружина). */
 @Composable
-private fun QuickCard(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun QuickCard(q: Quick, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val r by animateDpAsState(if (pressed) 14.dp else 28.dp, spring(0.55f, 520f), label = "quick")
+    val r by animateDpAsState(if (pressed) 12.dp else 24.dp, spring(0.55f, 520f), label = "quick")
     Row(
-        modifier.height(76.dp).clip(RoundedCornerShape(r)).background(cs.surfaceContainerHigh)
-            .clickable(interactionSource = src, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp),
+        modifier.height(60.dp).clip(RoundedCornerShape(r)).background(cs.surfaceContainerHigh)
+            .clickable(interactionSource = src, indication = null, onClick = q.onClick)
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.95f))
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onSurface)
+        IconDot(q.icon, q.accent, 40.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(q.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onSurface)
     }
 }
 
 @Composable
 private fun RecentCard(item: FileItem, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.width(120.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(96.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
         Box(
-            Modifier.size(120.dp).clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainerHigh),
+            Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
-            FileIcon(item, false, Modifier.size(if (item.kind == Kind.IMAGE || item.kind == Kind.VIDEO) 120.dp else 64.dp), iconSize = 34.dp)
+            FileIcon(item, false, Modifier.size(if (item.kind == Kind.IMAGE || item.kind == Kind.VIDEO) 96.dp else 52.dp), iconSize = 30.dp)
         }
-        Text(item.name, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onSurface, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
-        Text(formatSize(item.size), fontSize = 11.sp, lineHeight = 14.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+        Text(item.name, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onSurface, modifier = Modifier.padding(start = 4.dp, top = 5.dp))
+        Text(formatSize(item.size), fontSize = 11.sp, lineHeight = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
@@ -345,9 +370,9 @@ private fun LibraryPage(vm: ExplorerViewModel, wide: Boolean, side: Dp, onSettin
     )
     PageList("Библиотека", vm, side, onSettings) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 cards.chunked(cols).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { c -> CategoryCard(c, Modifier.weight(1f)) }
                         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -365,26 +390,24 @@ private fun LibraryPage(vm: ExplorerViewModel, wide: Boolean, side: Dp, onSettin
     }
 }
 
-private class CatCard(val label: String, val icon: ImageVector, val color: Color, val subtitle: String?, val onClick: () -> Unit)
+private class CatCard(val label: String, val icon: ImageVector, val accent: Int, val subtitle: String?, val onClick: () -> Unit)
 
 @Composable
 private fun CategoryCard(c: CatCard, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val r by animateDpAsState(if (pressed) 16.dp else 32.dp, spring(0.55f, 520f), label = "cat")
+    val r by animateDpAsState(if (pressed) 14.dp else 28.dp, spring(0.55f, 520f), label = "cat")
     Column(
-        modifier.height(132.dp).clip(RoundedCornerShape(r)).background(cs.surfaceContainerHigh)
+        modifier.height(104.dp).clip(RoundedCornerShape(r)).background(cs.surfaceContainerHigh)
             .clickable(interactionSource = src, indication = null, onClick = c.onClick)
-            .padding(16.dp),
+            .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(c.color), contentAlignment = Alignment.Center) {
-            Icon(c.icon, null, Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.95f))
-        }
+        IconDot(c.icon, c.accent, 38.dp)
         Column {
-            Text(c.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1)
-            Text(c.subtitle ?: " ", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+            Text(c.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1)
+            Text(c.subtitle ?: " ", fontSize = 12.sp, lineHeight = 14.sp, color = cs.onSurfaceVariant, maxLines = 1)
         }
     }
 }
@@ -408,7 +431,6 @@ private fun FilesPage(vm: ExplorerViewModel, wide: Boolean, side: Dp, onSettings
         item { SectionTitle("Хранилище") }
         item {
             Group {
-                val n = vm.roots.size + 1
                 vm.roots.forEachIndexed { i, r ->
                     GroupRow(
                         if (i == 0) Icons.Rounded.PhoneAndroid else Icons.Rounded.SdStorage, cStorage,
@@ -442,92 +464,135 @@ private fun FilesPage(vm: ExplorerViewModel, wide: Boolean, side: Dp, onSettings
 /** Сгруппированный список как в iOS: одна скруглённая подложка, строки разделены тонкими линиями. */
 @Composable
 private fun Group(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         content()
     }
 }
 
 @Composable
-private fun GroupRow(icon: ImageVector, color: Color, title: String, trailing: String?, divider: Boolean, onClick: () -> Unit) {
+private fun GroupRow(icon: ImageVector, accent: Int, title: String, trailing: String?, divider: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(23.dp), tint = Color.White.copy(alpha = 0.95f))
-            }
-            Spacer(Modifier.width(14.dp))
-            Text(title, fontSize = 18.sp, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = trailing == null))
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconDot(icon, accent, 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(title, fontSize = 16.sp, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = trailing == null))
             if (trailing != null) {
                 Spacer(Modifier.width(8.dp))
-                Text(trailing, fontSize = 15.sp, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Text(trailing, fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
             }
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant.copy(alpha = 0.7f))
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant.copy(alpha = 0.7f))
         }
-        if (divider) HorizontalDivider(Modifier.padding(start = 72.dp, end = 16.dp), color = cs.onSurface.copy(alpha = 0.08f))
+        if (divider) HorizontalDivider(Modifier.padding(start = 62.dp, end = 14.dp), color = cs.onSurface.copy(alpha = 0.08f))
     }
 }
 
-// ======================= Нижняя пилюля =======================
+// ======================= Навигация: пилюля (телефон) и боковое меню (планшет) =======================
 
 private class NavTab(val label: String, val icon: ImageVector)
 
+private val navTabs = listOf(
+    NavTab("Главная", Icons.Rounded.Home),
+    NavTab("Библиотека", Icons.Rounded.GridView),
+    NavTab("Файлы", Icons.Rounded.Folder),
+)
+
 /**
- * Плавающая пилюля с тремя вкладками и отдельной круглой кнопкой поиска.
- * Подсветка выбранной вкладки едет вслед за свайпом страницы.
+ * Нижняя пилюля с тремя вкладками. Подсветка выбранной вкладки едет вслед за свайпом страницы.
+ * [flatTop] — когда над ней мини-плеер: верхние углы прямые, скруглены только нижние.
  */
 @Composable
-private fun NavPill(pager: PagerState, onSelect: (Int) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeNavPill(vm: ExplorerViewModel, flatTop: Boolean, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val tabs = listOf(
-        NavTab("Главная", Icons.Rounded.Home),
-        NavTab("Библиотека", Icons.Rounded.GridView),
-        NavTab("Файлы", Icons.Rounded.Folder),
-    )
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val hi = lerp(cs.surfaceContainerHighest, cs.primary, 0.22f)
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        BoxWithConstraints(
-            Modifier.weight(1f).height(70.dp)
-                .shadow(10.dp, CircleShape)
-                .clip(CircleShape).background(cs.surfaceContainerHigh)
-                .border(1.dp, cs.onSurface.copy(alpha = 0.12f), CircleShape)
-                .padding(5.dp),
-        ) {
-            val tabW = maxWidth / tabs.size
-            val p = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, (tabs.size - 1).toFloat())
-            val near = kotlin.math.abs(p - Math.round(p))
-            val stretch = 1f + near * 0.5f
-            val x = tabW * p - tabW * (stretch - 1f) / 2f
-            Box(
-                Modifier.offset { IntOffset(with(density) { x.roundToPx() }, 0) }
-                    .width(tabW * stretch).fillMaxHeight().clip(CircleShape).background(hi)
-            )
-            Row(Modifier.fillMaxSize()) {
-                tabs.forEachIndexed { i, t ->
-                    val on = Math.round(p) == i
-                    val fg by animateColorAsState(if (on) cs.primary else cs.onSurface.copy(alpha = 0.85f), tween(200), label = "navFg")
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(t.icon, null, Modifier.size(26.dp), tint = fg)
-                        Text(t.label, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
-                    }
+    val topR by animateDpAsState(if (flatTop) 0.dp else 30.dp, tween(200), label = "pillTop")
+    val shape = RoundedCornerShape(topStart = topR, topEnd = topR, bottomStart = 30.dp, bottomEnd = 30.dp)
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(60.dp)
+            .shadow(6.dp, shape)
+            .clip(shape).background(cs.surfaceContainerHigh)
+            .padding(4.dp),
+    ) {
+        val tabW = maxWidth / navTabs.size
+        val p = vm.homePos.coerceIn(0f, (navTabs.size - 1).toFloat())
+        val near = kotlin.math.abs(p - Math.round(p))
+        val stretch = 1f + near * 0.5f
+        val x = tabW * p - tabW * (stretch - 1f) / 2f
+        Box(
+            Modifier.offset { IntOffset(with(density) { x.roundToPx() }, 0) }
+                .width(tabW * stretch).fillMaxHeight().clip(CircleShape).background(cs.secondaryContainer)
+        )
+        Row(Modifier.fillMaxSize()) {
+            navTabs.forEachIndexed { i, t ->
+                val on = Math.round(p) == i
+                val fg by animateColorAsState(if (on) cs.onSecondaryContainer else cs.onSurfaceVariant, tween(200), label = "navFg")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.homeGoto = i },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(t.icon, null, Modifier.size(22.dp), tint = fg)
+                    Text(t.label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
                 }
             }
         }
+        if (flatTop) HorizontalDivider(Modifier.align(Alignment.TopCenter).offset(y = (-4).dp), color = cs.onSurface.copy(alpha = 0.08f))
+    }
+}
+
+/** Круглая кнопка поиска справа от пилюли. */
+@Composable
+fun HomeSearchButton(vm: ExplorerViewModel, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val r by animateDpAsState(if (pressed) 18.dp else 30.dp, spring(0.55f, 520f), label = "searchBtn")
+    Box(
+        modifier.size(60.dp).shadow(6.dp, RoundedCornerShape(r)).clip(RoundedCornerShape(r)).background(cs.primaryContainer)
+            .clickable(interactionSource = src, indication = null) { vm.searchEverywhere() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Rounded.Search, "Поиск", Modifier.size(26.dp), tint = cs.onPrimaryContainer) }
+}
+
+/** Боковое меню планшета: поиск сверху и три раздела с плавающей подсветкой. */
+@Composable
+fun HomeRail(vm: ExplorerViewModel) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxHeight().width(92.dp).background(cs.surfaceContainer)
+            .statusBarsPadding().navigationBarsPadding().padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         val src = remember { MutableInteractionSource() }
         val pressed by src.collectIsPressedAsState()
-        val r by animateDpAsState(if (pressed) 22.dp else 35.dp, spring(0.55f, 520f), label = "searchBtn")
+        val r by animateDpAsState(if (pressed) 14.dp else 28.dp, spring(0.55f, 520f), label = "railSearch")
         Box(
-            Modifier.size(70.dp).shadow(10.dp, RoundedCornerShape(r)).clip(RoundedCornerShape(r)).background(cs.surfaceContainerHigh)
-                .border(1.dp, cs.onSurface.copy(alpha = 0.12f), RoundedCornerShape(r))
-                .clickable(interactionSource = src, indication = null, onClick = onSearch),
+            Modifier.size(56.dp).clip(RoundedCornerShape(r)).background(cs.primaryContainer)
+                .clickable(interactionSource = src, indication = null) { vm.searchEverywhere() },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Search, "Поиск", Modifier.size(30.dp), tint = cs.onSurface) }
+        ) { Icon(Icons.Rounded.Search, "Поиск", Modifier.size(26.dp), tint = cs.onPrimaryContainer) }
+        Spacer(Modifier.height(8.dp))
+        navTabs.forEachIndexed { i, t ->
+            val on = Math.round(vm.homePos.coerceIn(0f, 2f)) == i
+            val bg by animateColorAsState(if (on) cs.secondaryContainer else Color.Transparent, tween(220), label = "railBg")
+            val fg by animateColorAsState(if (on) cs.onSecondaryContainer else cs.onSurfaceVariant, tween(220), label = "railFg")
+            val w by animateDpAsState(if (on) 64.dp else 48.dp, spring(0.7f, 420f), label = "railW")
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.homeGoto = i }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.width(w).height(32.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+                    Icon(t.icon, null, Modifier.size(24.dp), tint = fg)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(t.label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 
@@ -538,14 +603,14 @@ private fun NavPill(pager: PagerState, onSelect: (Int) -> Unit, onSearch: () -> 
 private fun StoragePage(vm: ExplorerViewModel, wide: Boolean) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(start = if (wide) 0.dp else 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Ring(vm.usedBytes, vm.totalBytes, if (wide) 160.dp else 128.dp, cs.primary, "занято")
-        Spacer(Modifier.width(if (wide) 36.dp else 20.dp))
-        Column(Modifier.width(if (wide) 230.dp else 176.dp)) {
-            Text("Основная память", style = MaterialTheme.typography.titleLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Ring(vm.usedBytes, vm.totalBytes, if (wide) 150.dp else 104.dp, cs.primary, "занято")
+        Spacer(Modifier.width(if (wide) 32.dp else 16.dp))
+        Column(if (wide) Modifier.width(230.dp) else Modifier.weight(1f).padding(end = 20.dp)) {
+            Text("Основная память", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (vm.totalBytes > 0) "${formatGbWhole(vm.usedBytes)} из ${formatGbWhole(vm.totalBytes)}" else "",
                 style = MaterialTheme.typography.bodyMedium,
@@ -554,13 +619,13 @@ private fun StoragePage(vm: ExplorerViewModel, wide: Boolean) {
             Spacer(Modifier.height(12.dp))
             val other = (vm.usedBytes - vm.photoBytes - vm.audioBytes - vm.videoBytes).coerceAtLeast(0)
             SegmentBar(
-                listOf(vm.photoBytes to cPhoto, vm.audioBytes to cAudio, vm.videoBytes to cVideo, other to cs.primary),
+                listOf(vm.photoBytes to cs.tertiary, vm.audioBytes to cs.secondary, vm.videoBytes to cs.error, other to cs.primary),
                 vm.totalBytes,
             )
             Spacer(Modifier.height(10.dp))
-            Legend("Фото", formatSize(vm.photoBytes), cPhoto)
-            Legend("Аудио", formatSize(vm.audioBytes), cAudio)
-            Legend("Видео", formatSize(vm.videoBytes), cVideo)
+            Legend("Фото", formatSize(vm.photoBytes), cs.tertiary)
+            Legend("Аудио", formatSize(vm.audioBytes), cs.secondary)
+            Legend("Видео", formatSize(vm.videoBytes), cs.error)
             Spacer(Modifier.height(12.dp))
             FilledTonalButton(
                 onClick = { vm.openClean() },
@@ -575,14 +640,14 @@ private fun StoragePage(vm: ExplorerViewModel, wide: Boolean) {
 private fun RamPage(vm: ExplorerViewModel, wide: Boolean) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(start = if (wide) 0.dp else 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Ring(vm.ramUsed, vm.ramTotal, if (wide) 160.dp else 128.dp, cs.tertiary, "занято")
-        Spacer(Modifier.width(if (wide) 36.dp else 20.dp))
-        Column(Modifier.width(if (wide) 230.dp else 176.dp)) {
-            Text("Оперативная память", style = MaterialTheme.typography.titleLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Ring(vm.ramUsed, vm.ramTotal, if (wide) 150.dp else 104.dp, cs.tertiary, "занято")
+        Spacer(Modifier.width(if (wide) 32.dp else 16.dp))
+        Column(if (wide) Modifier.width(230.dp) else Modifier.weight(1f).padding(end = 20.dp)) {
+            Text("Оперативная память", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${formatSize(vm.ramUsed)} из ${formatSize(vm.ramTotal)}",
                 style = MaterialTheme.typography.bodyMedium,
