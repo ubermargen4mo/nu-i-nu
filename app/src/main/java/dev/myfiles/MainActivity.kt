@@ -16,6 +16,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,37 +114,41 @@ fun ExplorerApp() {
         BackHandler(enabled = vm.route != Route.Home || vm.selected.isNotEmpty()) { vm.back() }
         var miniShown by remember { mutableStateOf(false) }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-        val onHome = vm.route == Route.Home
-        val dock = onHome && !wide          // телефон: плавающая пилюля внизу
-        val rail = onHome && wide           // планшет: боковое меню слева
+        val dock = !wide && vm.route == Route.Home      // телефон: мини-плеер и пилюля одним блоком
+        val sidebar = wide && vm.sidebarOpen            // планшет: боковое меню на всех экранах
+        LaunchedEffect(sidebar) { if (sidebar) miniShown = false }
         Row(Modifier.fillMaxSize()) {
-            if (rail) HomeRail(vm)
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Box(
-                    Modifier.weight(1f).fillMaxWidth()
-                        .then(if (miniShown || dock) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
-                ) {
-                    when (val r = vm.route) {
-                        Route.Home -> HomeScreen(vm, wide)
-                        Route.Files -> ExplorerScreen(vm)
-                        Route.Apps -> AppsScreen(vm)
-                        Route.Clean -> CleanScreen(vm)
-                        is Route.Library -> LibraryScreen(vm, r.kind)
+            AnimatedVisibility(visible = sidebar, enter = expandHorizontally(spring(0.9f, 400f)), exit = shrinkHorizontally(tween(200))) {
+                SideMenu(vm) { MiniPlayerHost(Modifier, MiniStyle.CARD) }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth()
+                            .then(if (miniShown || dock) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+                    ) {
+                        when (val r = vm.route) {
+                            Route.Home -> HomeScreen(vm, wide)
+                            Route.Files -> ExplorerScreen(vm)
+                            Route.Apps -> AppsScreen(vm)
+                            Route.Clean -> CleanScreen(vm)
+                            is Route.Library -> LibraryScreen(vm, r.kind)
+                        }
+                    }
+                    if (!wide) {
+                        // у мини-плеера скруглены верхние углы, у пилюли нижние; блоки разделены узким зазором
+                        Column(
+                            Modifier.fillMaxWidth().navigationBarsPadding()
+                                .then(if (dock) Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp) else Modifier),
+                        ) {
+                            MiniPlayerHost(Modifier, if (dock) MiniStyle.ATTACHED else MiniStyle.BAR, onShown = { miniShown = it })
+                            if (dock) HomeNavPill(vm, joined = miniShown)
+                        }
+                    } else if (!sidebar) {
+                        MiniPlayerHost(Modifier.navigationBarsPadding(), MiniStyle.BAR, onShown = { miniShown = it })
                     }
                 }
-                // мини-плеер и пилюля — один блок: у плеера скруглены только верхние углы, у пилюли только нижние
-                Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding()
-                        .then(if (dock) Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp) else Modifier),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        MiniPlayerHost(Modifier, attached = dock, onShown = { miniShown = it })
-                        if (dock) HomeNavPill(vm, flatTop = miniShown)
-                    }
-                    if (dock) HomeSearchButton(vm)
-                }
+                if (wide && !sidebar) SideMenuHandle(vm, Modifier.align(Alignment.CenterStart))
             }
         }
     } else {

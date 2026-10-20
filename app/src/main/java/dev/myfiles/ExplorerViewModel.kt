@@ -91,6 +91,24 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     var homePos by mutableFloatStateOf(0f)
     /** Запрос «перейти на вкладку»: пилюля и боковое меню пишут сюда, главный экран листает страницу и сбрасывает в -1. */
     var homeGoto by mutableIntStateOf(-1)
+
+    /** Боковое меню планшета: показано или скрыто (запоминается). */
+    var sidebarOpen by mutableStateOf(prefs.getBoolean("sidebar", true)); private set
+    fun toggleSidebar() {
+        sidebarOpen = !sidebarOpen
+        prefs.edit().putBoolean("sidebar", sidebarOpen).apply()
+    }
+
+    /** Открыть вкладку главной (Главная / Библиотека / Файлы) с любого экрана. */
+    fun openHomeTab(i: Int) {
+        if (route == Route.Home) {
+            homeGoto = i
+        } else {
+            homeTab = i
+            homePos = i.toFloat()
+            goHome()
+        }
+    }
     /** Папка, открытая ярлыком с главного экрана: путь в шапке начинается с неё, «назад» ведёт на главную. */
     var shortcutRoot by mutableStateOf<File?>(null); private set
     val downloadsDir: File get() = File(downloadsPath)

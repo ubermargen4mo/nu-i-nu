@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
@@ -171,11 +174,12 @@ fun HomeScreen(vm: ExplorerViewModel, wide: Boolean) {
             vm.homeTab = pager.currentPage
         }
     }
-    LaunchedEffect(vm.homeGoto) {
-        val i = vm.homeGoto
-        if (i >= 0) {
-            vm.homeGoto = -1
-            pager.animateScrollToPage(i, animationSpec = spring(0.85f, 300f))
+    LaunchedEffect(Unit) {
+        snapshotFlow { vm.homeGoto }.collect { i ->
+            if (i >= 0) {
+                pager.animateScrollToPage(i, animationSpec = spring(0.85f, 300f))
+                vm.homeGoto = -1
+            }
         }
     }
     BackHandler(enabled = pager.currentPage != 0) { vm.homeGoto = 0 }
@@ -499,101 +503,144 @@ private val navTabs = listOf(
 )
 
 /**
- * Нижняя пилюля с тремя вкладками. Подсветка выбранной вкладки едет вслед за свайпом страницы.
- * [flatTop] — когда над ней мини-плеер: верхние углы прямые, скруглены только нижние.
+ * Нижняя пилюля: три раздела и поиск в одной полосе. Подсветка раздела едет вслед за свайпом страницы.
+ * [joined] — над пилюлей стоит мини-плеер: верхние углы почти прямые, между блоками узкий зазор (сегменты).
  */
 @Composable
-fun HomeNavPill(vm: ExplorerViewModel, flatTop: Boolean, modifier: Modifier = Modifier) {
+fun HomeNavPill(vm: ExplorerViewModel, joined: Boolean, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val topR by animateDpAsState(if (flatTop) 0.dp else 30.dp, tween(200), label = "pillTop")
+    val topR by animateDpAsState(if (joined) 6.dp else 30.dp, tween(220), label = "pillTop")
+    val gap by animateDpAsState(if (joined) 3.dp else 0.dp, tween(220), label = "pillGap")
     val shape = RoundedCornerShape(topStart = topR, topEnd = topR, bottomStart = 30.dp, bottomEnd = 30.dp)
-    BoxWithConstraints(
-        modifier.fillMaxWidth().height(60.dp)
-            .shadow(6.dp, shape)
-            .clip(shape).background(cs.surfaceContainerHigh)
-            .padding(4.dp),
-    ) {
-        val tabW = maxWidth / navTabs.size
-        val p = vm.homePos.coerceIn(0f, (navTabs.size - 1).toFloat())
-        val near = kotlin.math.abs(p - Math.round(p))
-        val stretch = 1f + near * 0.5f
-        val x = tabW * p - tabW * (stretch - 1f) / 2f
-        Box(
-            Modifier.offset { IntOffset(with(density) { x.roundToPx() }, 0) }
-                .width(tabW * stretch).fillMaxHeight().clip(CircleShape).background(cs.secondaryContainer)
-        )
-        Row(Modifier.fillMaxSize()) {
-            navTabs.forEachIndexed { i, t ->
-                val on = Math.round(p) == i
-                val fg by animateColorAsState(if (on) cs.onSecondaryContainer else cs.onSurfaceVariant, tween(200), label = "navFg")
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.homeGoto = i },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(t.icon, null, Modifier.size(22.dp), tint = fg)
-                    Text(t.label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
+    val slots = navTabs.size + 1
+    Box(modifier.fillMaxWidth().padding(top = gap)) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(60.dp).clip(shape).background(cs.surfaceContainerHigh).padding(4.dp),
+        ) {
+            val slotW = maxWidth / slots
+            val p = vm.homePos.coerceIn(0f, (navTabs.size - 1).toFloat())
+            val near = kotlin.math.abs(p - Math.round(p))
+            val stretch = 1f + near * 0.5f
+            val x = slotW * p - slotW * (stretch - 1f) / 2f
+            Box(
+                Modifier.offset { IntOffset(with(density) { x.roundToPx() }, 0) }
+                    .width(slotW * stretch).fillMaxHeight().clip(CircleShape).background(cs.secondaryContainer)
+            )
+            Row(Modifier.fillMaxSize()) {
+                navTabs.forEachIndexed { i, t ->
+                    val on = Math.round(p) == i
+                    val fg by animateColorAsState(if (on) cs.onSecondaryContainer else cs.onSurfaceVariant, tween(200), label = "navFg")
+                    PillSlot(t.icon, t.label, fg, Modifier.weight(1f)) { vm.openHomeTab(i) }
                 }
+                PillSlot(Icons.Rounded.Search, "Поиск", cs.onSurfaceVariant, Modifier.weight(1f)) { vm.searchEverywhere() }
             }
         }
-        if (flatTop) HorizontalDivider(Modifier.align(Alignment.TopCenter).offset(y = (-4).dp), color = cs.onSurface.copy(alpha = 0.08f))
     }
 }
 
-/** Круглая кнопка поиска справа от пилюли. */
 @Composable
-fun HomeSearchButton(vm: ExplorerViewModel, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val r by animateDpAsState(if (pressed) 18.dp else 30.dp, spring(0.55f, 520f), label = "searchBtn")
-    Box(
-        modifier.size(60.dp).shadow(6.dp, RoundedCornerShape(r)).clip(RoundedCornerShape(r)).background(cs.primaryContainer)
-            .clickable(interactionSource = src, indication = null) { vm.searchEverywhere() },
-        contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Rounded.Search, "Поиск", Modifier.size(26.dp), tint = cs.onPrimaryContainer) }
-}
-
-/** Боковое меню планшета: поиск сверху и три раздела с плавающей подсветкой. */
-@Composable
-fun HomeRail(vm: ExplorerViewModel) {
-    val cs = MaterialTheme.colorScheme
+private fun PillSlot(icon: ImageVector, label: String, fg: Color, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxHeight().width(92.dp).background(cs.surfaceContainer)
-            .statusBarsPadding().navigationBarsPadding().padding(vertical = 16.dp),
+        modifier.fillMaxHeight().clip(CircleShape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        val src = remember { MutableInteractionSource() }
-        val pressed by src.collectIsPressedAsState()
-        val r by animateDpAsState(if (pressed) 14.dp else 28.dp, spring(0.55f, 520f), label = "railSearch")
-        Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(r)).background(cs.primaryContainer)
-                .clickable(interactionSource = src, indication = null) { vm.searchEverywhere() },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Search, "Поиск", Modifier.size(26.dp), tint = cs.onPrimaryContainer) }
+        Icon(icon, null, Modifier.size(22.dp), tint = fg)
+        Text(label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
+    }
+}
+
+/**
+ * Боковое меню планшета (как в дашбордах): заголовок со скрытием, поиск, разделы, быстрый доступ
+ * и мини-плеер внизу ([mini]). Показывается на всех экранах, скрывается кнопкой.
+ */
+@Composable
+fun SideMenu(vm: ExplorerViewModel, mini: @Composable () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    // какой пункт подсвечен: 0-2 — разделы, 3 — программы, 4 — очистка, -1 — ничего
+    val selected = when (vm.route) {
+        Route.Home -> Math.round(vm.homePos.coerceIn(0f, 2f))
+        Route.Files -> 2
+        is Route.Library -> 1
+        Route.Apps -> 3
+        Route.Clean -> 4
+    }
+    Column(
+        Modifier.fillMaxHeight().width(280.dp).background(cs.surfaceContainer)
+            .statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Файлы", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, modifier = Modifier.weight(1f).padding(start = 8.dp))
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable { vm.toggleSidebar() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.ChevronLeft, "Скрыть меню", tint = cs.onSurfaceVariant) }
+        }
         Spacer(Modifier.height(8.dp))
-        navTabs.forEachIndexed { i, t ->
-            val on = Math.round(vm.homePos.coerceIn(0f, 2f)) == i
-            val bg by animateColorAsState(if (on) cs.secondaryContainer else Color.Transparent, tween(220), label = "railBg")
-            val fg by animateColorAsState(if (on) cs.onSecondaryContainer else cs.onSurfaceVariant, tween(220), label = "railFg")
-            val w by animateDpAsState(if (on) 64.dp else 48.dp, spring(0.7f, 420f), label = "railW")
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.homeGoto = i }
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.width(w).height(32.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-                    Icon(t.icon, null, Modifier.size(24.dp), tint = fg)
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(cs.primaryContainer)
+                .clickable { vm.searchEverywhere() }.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = cs.onPrimaryContainer)
+            Spacer(Modifier.width(12.dp))
+            Text("Поиск", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(16.dp))
+            navTabs.forEachIndexed { i, t -> SideItem(t.icon, t.label, selected == i) { vm.openHomeTab(i) } }
+            Text(
+                "Быстрый доступ", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp),
+            )
+            SideItem(Icons.Rounded.Download, "Загрузки", false) { vm.openShortcut(downloads) }
+            SideItem(Icons.Rounded.History, "Новые файлы", false) { vm.openRecent() }
+            SideItem(Icons.Rounded.Android, "Программы", selected == 3) { vm.openApps() }
+            SideItem(Icons.Rounded.Brush, "Очистка", selected == 4) { vm.openClean() }
+            if (vm.bookmarks.isNotEmpty()) {
+                Text(
+                    "Избранное", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp),
+                )
+                vm.bookmarks.forEach { path ->
+                    val f = File(path)
+                    SideItem(Icons.Rounded.Star, f.name.ifEmpty { path }, false) { vm.openShortcut(f) }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(t.label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        mini()
     }
+}
+
+@Composable
+private fun SideItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val bg by animateColorAsState(if (selected) cs.secondaryContainer else Color.Transparent, tween(220), label = "sideBg")
+    val fg by animateColorAsState(if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant, tween(220), label = "sideFg")
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(bg).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = fg)
+        Spacer(Modifier.width(14.dp))
+        Text(label, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Язычок у левого края, когда боковое меню скрыто. */
+@Composable
+fun SideMenuHandle(vm: ExplorerViewModel, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier.width(28.dp).height(72.dp)
+            .clip(RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)).background(cs.secondaryContainer)
+            .clickable { vm.toggleSidebar() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Rounded.ChevronRight, "Показать меню", tint = cs.onSecondaryContainer) }
 }
 
 // ======================= Карточка памяти =======================

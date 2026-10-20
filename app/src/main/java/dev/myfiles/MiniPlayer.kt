@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -101,12 +102,15 @@ object PlayerBridge {
     }
 }
 
+/** Вид мини-плеера: полоса, блок над нижней пилюлей телефона или карточка в боковом меню планшета. */
+enum class MiniStyle { BAR, ATTACHED, CARD }
+
 /**
  * Подключается к фоновой сессии воспроизведения и, пока в очереди что-то есть,
  * показывает мини-плеер над нижним краем экрана. Смахнуть вниз — остановить и убрать.
  */
 @Composable
-fun MiniPlayerHost(modifier: Modifier = Modifier, attached: Boolean = false, onShown: (Boolean) -> Unit = {}) {
+fun MiniPlayerHost(modifier: Modifier = Modifier, style: MiniStyle = MiniStyle.BAR, onShown: (Boolean) -> Unit = {}) {
     val baseBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val ctx = LocalContext.current
     var controller by remember { mutableStateOf<MediaController?>(null) }
@@ -169,15 +173,27 @@ fun MiniPlayerHost(modifier: Modifier = Modifier, attached: Boolean = false, onS
         exit = shrinkVertically(tween(180)),
     ) {
         CoverTheme(if (useCover) info?.cover else null) {
-            MiniBar(
-                title = title, artist = artist, cover = info?.cover, playing = playing, progress = progress,
-                attached = attached, bg = baseBg,
-                onOpen = { ctx.startActivity(Intent(ctx, MusicPlayerActivity::class.java)) },
-                onToggle = { if (playing) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } },
-                onPrev = { c.seekToPreviousMediaItem() },
-                onNext = { c.seekToNextMediaItem() },
-                onDismiss = { c.stop(); c.clearMediaItems() },
-            )
+            val onToggle = { if (playing) c.pause() else { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() } }
+            if (style == MiniStyle.CARD) {
+                MiniCard(
+                    title = title, artist = artist, cover = info?.cover, playing = playing, progress = progress, bg = baseBg,
+                    onOpen = { ctx.startActivity(Intent(ctx, MusicPlayerActivity::class.java)) },
+                    onToggle = onToggle,
+                    onPrev = { c.seekToPreviousMediaItem() },
+                    onNext = { c.seekToNextMediaItem() },
+                    onDismiss = { c.stop(); c.clearMediaItems() },
+                )
+            } else {
+                MiniBar(
+                    title = title, artist = artist, cover = info?.cover, playing = playing, progress = progress,
+                    attached = style == MiniStyle.ATTACHED, bg = baseBg,
+                    onOpen = { ctx.startActivity(Intent(ctx, MusicPlayerActivity::class.java)) },
+                    onToggle = onToggle,
+                    onPrev = { c.seekToPreviousMediaItem() },
+                    onNext = { c.seekToNextMediaItem() },
+                    onDismiss = { c.stop(); c.clearMediaItems() },
+                )
+            }
         }
     }
 }
@@ -216,7 +232,7 @@ private fun MiniBar(
             Modifier
                 .fillMaxWidth()
                 .height(if (attached) 64.dp else 72.dp)
-                .clip(if (attached) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(28.dp))
+                .clip(if (attached) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp) else RoundedCornerShape(28.dp))
                 .background(bg)
                 .clickable(onClick = onOpen)
                 .padding(start = 12.dp, end = 8.dp),
@@ -294,6 +310,53 @@ private fun RingPlay(playing: Boolean, progress: Float, onClick: () -> Unit) {
                 if (playing) "Пауза" else "Играть", Modifier.size(20.dp),
                 tint = if (playing) cs.onPrimary else cs.onPrimaryContainer,
             )
+        }
+    }
+}
+
+/** Карточка мини-плеера внизу бокового меню (как в Spotify): обложка, названия, полоса и кнопки. */
+@Composable
+private fun MiniCard(
+    title: String,
+    artist: String,
+    cover: androidx.compose.ui.graphics.ImageBitmap?,
+    playing: Boolean,
+    progress: Float,
+    bg: Color,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg)
+            .clickable(onClick = onOpen).padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CoverArt(cover, Modifier.size(52.dp), 14)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = cs.onSurface)
+                if (artist.isNotBlank()) Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = cs.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.14f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(CircleShape).background(cs.primary))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onPrev), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.SkipPrevious, "Предыдущий", Modifier.size(24.dp), tint = cs.onSurface)
+            }
+            Box(Modifier.size(48.dp).clip(CircleShape).background(cs.primary).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Пауза" else "Играть", Modifier.size(26.dp), tint = cs.onPrimary)
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onNext), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.SkipNext, "Следующий", Modifier.size(24.dp), tint = cs.onSurface)
+            }
         }
     }
 }
