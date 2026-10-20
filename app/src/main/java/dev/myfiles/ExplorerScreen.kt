@@ -29,13 +29,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.runtime.produceState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -54,40 +54,40 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SdStorage
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -231,7 +231,7 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.Center) {
                             ExtendedFloatingActionButton(
                                 text = { Text("Выбрать эту папку") },
-                                icon = { Icon(Icons.Default.Check, contentDescription = null) },
+                                icon = { Icon(Icons.Rounded.Check, contentDescription = null) },
                                 onClick = { (context as? MainActivity)?.finishTree(vm.dir) },
                                 shape = RoundedCornerShape(20.dp),
                             )
@@ -242,7 +242,7 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.Center) {
                             ExtendedFloatingActionButton(
                                 text = { Text("Выбрать (${vm.selected.size})") },
-                                icon = { Icon(Icons.Default.Check, contentDescription = null) },
+                                icon = { Icon(Icons.Rounded.Check, contentDescription = null) },
                                 onClick = { (context as? MainActivity)?.finishPick(vm.selectedFiles().filter { it.isFile }) },
                                 shape = RoundedCornerShape(20.dp),
                             )
@@ -278,11 +278,11 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                 if (vm.clipboard.isNotEmpty() && !selecting) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SmallFloatingActionButton(onClick = { vm.clearClipboard() }, shape = RoundedCornerShape(16.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Отмена")
+                            Icon(Icons.Rounded.Close, contentDescription = "Отмена")
                         }
                         ExtendedFloatingActionButton(
                             text = { Text("Вставить (${vm.clipboard.size})") },
-                            icon = { Icon(Icons.Default.ContentPaste, contentDescription = null) },
+                            icon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
                             onClick = { vm.paste() },
                             shape = RoundedCornerShape(20.dp),
                         )
@@ -433,33 +433,33 @@ private fun NormalBar(
         },
         navigationIcon = {
             IconButton(onClick = { vm.back() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
             }
         },
         actions = {
             if (vm.virtualTitle == null) {
-                IconButton(onClick = { vm.startSearch() }) { Icon(Icons.Default.Search, contentDescription = "Поиск") }
+                IconButton(onClick = { vm.startSearch() }) { Icon(Icons.Rounded.Search, contentDescription = "Поиск") }
             }
             IconButton(onClick = { vm.toggleGrid() }) {
                 Icon(
-                    if (vm.grid) Icons.Default.ViewList else Icons.Default.GridView,
+                    if (vm.grid) Icons.Rounded.ViewList else Icons.Rounded.GridView,
                     contentDescription = "Вид",
                 )
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Ещё")
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё")
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (vm.inTrash) {
                         DropdownMenuItem(
                             text = { Text("Очистить корзину") },
-                            leadingIcon = { Icon(Icons.Default.DeleteForever, null) },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteForever, null) },
                             onClick = { menuOpen = false; onEmptyTrash() },
                         )
                     } else if (vm.virtualTitle == null) DropdownMenuItem(
                         text = { Text("Новая папка") },
-                        leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) },
+                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                         onClick = { menuOpen = false; onNewFolder() },
                     )
                     DropdownMenuItem(
@@ -478,13 +478,13 @@ private fun NormalBar(
                     if (vm.virtualTitle == null && !vm.inTrash) DropdownMenuItem(
                         text = { Text(if (vm.isBookmarked) "Убрать из закладок" else "В закладки") },
                         leadingIcon = {
-                            Icon(if (vm.isBookmarked) Icons.Default.Star else Icons.Default.StarBorder, null)
+                            Icon(if (vm.isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder, null)
                         },
                         onClick = { menuOpen = false; vm.toggleBookmark() },
                     )
                     DropdownMenuItem(
                         text = { Text("Обновить") },
-                        leadingIcon = { Icon(Icons.Default.Refresh, null) },
+                        leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
                         onClick = { menuOpen = false; vm.refresh() },
                     )
                 }
@@ -500,10 +500,10 @@ private fun SelectionBar(vm: ExplorerViewModel) {
     TopAppBar(
         title = { Text("Выбрано: ${vm.selected.size}") },
         navigationIcon = {
-            IconButton(onClick = { vm.clearSelection() }) { Icon(Icons.Default.Close, contentDescription = "Снять выделение") }
+            IconButton(onClick = { vm.clearSelection() }) { Icon(Icons.Rounded.Close, contentDescription = "Снять выделение") }
         },
         actions = {
-            IconButton(onClick = { vm.selectAll() }) { Icon(Icons.Default.SelectAll, contentDescription = "Выбрать всё") }
+            IconButton(onClick = { vm.selectAll() }) { Icon(Icons.Rounded.SelectAll, contentDescription = "Выбрать всё") }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     )
@@ -534,33 +534,33 @@ private fun SelectionToolbar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (vm.inTrash) {
-                ToolbarButton(Icons.Default.Restore, "Восстановить") { vm.restoreSelected() }
-                ToolbarButton(Icons.Default.DeleteForever, "Удалить навсегда", onClick = onDelete)
+                ToolbarButton(Icons.Rounded.Restore, "Восстановить") { vm.restoreSelected() }
+                ToolbarButton(Icons.Rounded.DeleteForever, "Удалить навсегда", onClick = onDelete)
                 return@Row
             }
-            ToolbarButton(Icons.Default.ContentCopy, "Копировать") { vm.copySelected(cut = false) }
-            ToolbarButton(Icons.Default.ContentCut, "Вырезать") { vm.copySelected(cut = true) }
-            ToolbarButton(Icons.Default.Delete, "Удалить", onClick = onDelete)
-            ToolbarButton(Icons.Default.Share, "Поделиться", onClick = onShare)
-            if (onBrowse != null) ToolbarButton(Icons.Default.FolderOpen, "Просмотр архива", onClick = onBrowse)
+            ToolbarButton(Icons.Rounded.ContentCopy, "Копировать") { vm.copySelected(cut = false) }
+            ToolbarButton(Icons.Rounded.ContentCut, "Вырезать") { vm.copySelected(cut = true) }
+            ToolbarButton(Icons.Rounded.Delete, "Удалить", onClick = onDelete)
+            ToolbarButton(Icons.Rounded.Share, "Поделиться", onClick = onShare)
+            if (onBrowse != null) ToolbarButton(Icons.Rounded.FolderOpen, "Просмотр архива", onClick = onBrowse)
             Box {
-                ToolbarButton(Icons.Default.MoreVert, "Ещё") { more = true }
+                ToolbarButton(Icons.Rounded.MoreVert, "Ещё") { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     if (vm.selected.size == 1) {
                         DropdownMenuItem(
                             text = { Text("Переименовать") },
-                            leadingIcon = { Icon(Icons.Default.Edit, null) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                             onClick = { more = false; onRename() },
                         )
                         DropdownMenuItem(
                             text = { Text("Открыть в приложении…") },
-                            leadingIcon = { Icon(Icons.Default.OpenInNew, null) },
+                            leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
                             onClick = { more = false; onOpenWith() },
                         )
                     }
                     DropdownMenuItem(
                         text = { Text("Сжать в ZIP…") },
-                        leadingIcon = { Icon(Icons.Default.FolderZip, null) },
+                        leadingIcon = { Icon(Icons.Rounded.FolderZip, null) },
                         onClick = { more = false; onCompress() },
                     )
                     if (vm.selected.size == 1) {
@@ -610,7 +610,7 @@ private fun SearchBar(vm: ExplorerViewModel) {
             )
         },
         navigationIcon = {
-            IconButton(onClick = { vm.closeSearch() }) { Icon(Icons.Default.Close, contentDescription = "Закрыть поиск") }
+            IconButton(onClick = { vm.closeSearch() }) { Icon(Icons.Rounded.Close, contentDescription = "Закрыть поиск") }
         },
         actions = {
             if (vm.searching) {
@@ -638,22 +638,22 @@ private fun Breadcrumb(vm: ExplorerViewModel) {
     LaunchedEffect(vm.dir) { scroll.scrollTo(scroll.maxValue) }
     val cs = MaterialTheme.colorScheme
     val chev = @Composable {
-        Icon(Icons.Default.ChevronRight, null, modifier = Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+        Icon(Icons.Rounded.ChevronRight, null, modifier = Modifier.size(18.dp), tint = cs.onSurfaceVariant)
     }
 
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.goHome() }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.Home, contentDescription = "Главный экран", tint = cs.onSurface)
+                Icon(Icons.Rounded.Home, contentDescription = "Главный экран", tint = cs.onSurface)
             }
             chev()
             IconButton(onClick = { vm.navigate(root.file) }, modifier = Modifier.size(40.dp)) {
                 Icon(
                     when {
-                        shortcut != null -> if (shortcut.path == vm.downloadsDir.path) Icons.Default.Download else Icons.Default.Star
-                        root.file.path == "/" -> Icons.Default.Memory
-                        root.file == vm.roots.first().file -> Icons.Default.PhoneAndroid
-                        else -> Icons.Default.SdStorage
+                        shortcut != null -> if (shortcut.path == vm.downloadsDir.path) Icons.Rounded.Download else Icons.Rounded.Star
+                        root.file.path == "/" -> Icons.Rounded.Memory
+                        root.file == vm.roots.first().file -> Icons.Rounded.PhoneAndroid
+                        else -> Icons.Rounded.SdStorage
                     },
                     contentDescription = root.name,
                     tint = if (segments.isEmpty()) cs.primary else cs.onSurface,
@@ -676,7 +676,7 @@ private fun Breadcrumb(vm: ExplorerViewModel) {
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.PieChart, null, Modifier.size(18.dp), tint = cs.onSurface)
+                Icon(Icons.Rounded.PieChart, null, Modifier.size(18.dp), tint = cs.onSurface)
                 Spacer(Modifier.width(6.dp))
                 Text("${vm.storagePercent}%", style = MaterialTheme.typography.labelLarge)
             }
@@ -711,39 +711,39 @@ internal fun kindColor(kind: Kind, fallback: Color): Color = when (kind) {
 }
 
 internal fun kindIcon(kind: Kind): ImageVector = when (kind) {
-    Kind.FOLDER -> Icons.Default.Folder
-    Kind.IMAGE -> Icons.Default.Image
-    Kind.VIDEO -> Icons.Default.Movie
-    Kind.AUDIO -> Icons.Default.MusicNote
-    Kind.ARCHIVE -> Icons.Default.FolderZip
-    Kind.TEXT -> Icons.Default.Description
-    Kind.APK -> Icons.Default.Android
-    Kind.PDF -> Icons.Default.PictureAsPdf
-    Kind.OTHER -> Icons.Default.InsertDriveFile
+    Kind.FOLDER -> Icons.Rounded.Folder
+    Kind.IMAGE -> Icons.Rounded.Image
+    Kind.VIDEO -> Icons.Rounded.Movie
+    Kind.AUDIO -> Icons.Rounded.MusicNote
+    Kind.ARCHIVE -> Icons.Rounded.FolderZip
+    Kind.TEXT -> Icons.Rounded.Description
+    Kind.APK -> Icons.Rounded.Android
+    Kind.PDF -> Icons.Rounded.PictureAsPdf
+    Kind.OTHER -> Icons.Rounded.InsertDriveFile
 }
 
 private fun folderIcon(name: String): ImageVector = when (name.lowercase()) {
-    "dcim", "camera" -> Icons.Default.CameraAlt
-    "download", "downloads" -> Icons.Default.Download
-    "pictures", "screenshots" -> Icons.Default.Image
-    "movies", "dcim_video" -> Icons.Default.Movie
-    "music" -> Icons.Default.MusicNote
-    "documents" -> Icons.Default.Description
-    else -> Icons.Default.Folder
+    "dcim", "camera" -> Icons.Rounded.CameraAlt
+    "download", "downloads" -> Icons.Rounded.Download
+    "pictures", "screenshots" -> Icons.Rounded.Image
+    "movies", "dcim_video" -> Icons.Rounded.Movie
+    "music" -> Icons.Rounded.MusicNote
+    "documents" -> Icons.Rounded.Description
+    else -> Icons.Rounded.Folder
 }
 
 private fun folderInner(name: String): ImageVector? = when (name.lowercase()) {
-    "dcim", "camera" -> Icons.Default.CameraAlt
-    "download", "downloads" -> Icons.Default.Download
-    "pictures", "screenshots" -> Icons.Default.Image
-    "movies" -> Icons.Default.Movie
-    "music" -> Icons.Default.MusicNote
-    "documents" -> Icons.Default.Description
+    "dcim", "camera" -> Icons.Rounded.CameraAlt
+    "download", "downloads" -> Icons.Rounded.Download
+    "pictures", "screenshots" -> Icons.Rounded.Image
+    "movies" -> Icons.Rounded.Movie
+    "music" -> Icons.Rounded.MusicNote
+    "documents" -> Icons.Rounded.Description
     else -> null
 }
 
 @Composable
-private fun FileIcon(item: FileItem, selected: Boolean, modifier: Modifier, iconSize: Dp = 26.dp) {
+internal fun FileIcon(item: FileItem, selected: Boolean, modifier: Modifier, iconSize: Dp = 26.dp) {
     val cs = MaterialTheme.colorScheme
     val color = kindColor(item.kind, cs.onSurfaceVariant)
     val context = LocalContext.current
@@ -766,7 +766,7 @@ private fun FileIcon(item: FileItem, selected: Boolean, modifier: Modifier, icon
                     drawRoundRect(Color(0xFFF4F4F4), Offset(w * 0.47f, w * 0.10f), Size(w * 0.42f, w * 0.40f), r)
                 }
             }
-            Icon(Icons.Default.Folder, null, Modifier.fillMaxSize(), tint = color)
+            Icon(Icons.Rounded.Folder, null, Modifier.fillMaxSize(), tint = color)
             val appIcon by produceState<ImageBitmap?>(null, item.path) {
                 value = AppIcons.forFolder(context, item.file)
             }
@@ -809,7 +809,7 @@ private fun FileIcon(item: FileItem, selected: Boolean, modifier: Modifier, icon
         contentAlignment = Alignment.Center,
     ) {
         when {
-            selected -> Icon(Icons.Default.Check, null, Modifier.size(iconSize), tint = cs.onPrimary)
+            selected -> Icon(Icons.Rounded.Check, null, Modifier.size(iconSize), tint = cs.onPrimary)
             item.kind == Kind.IMAGE -> AsyncImage(
                 model = item.file,
                 contentDescription = null,
@@ -929,7 +929,7 @@ private fun EmptyState(text: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            Icons.Default.FolderOpen, null,
+            Icons.Rounded.FolderOpen, null,
             Modifier.size(64.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
         )

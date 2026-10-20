@@ -37,8 +37,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.togetherWith
@@ -84,21 +84,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -532,7 +532,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                 // ---- шапка ----
                 Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Свернуть", modifier = Modifier.size(32.dp))
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Свернуть", modifier = Modifier.size(32.dp))
                     }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Из папки", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
@@ -544,7 +544,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                         )
                     }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ещё") }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text("Скорость воспроизведения") },
@@ -616,7 +616,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(
-                                        if (fwd) Icons.Default.Forward10 else Icons.Default.Replay10, null,
+                                        if (fwd) Icons.Rounded.Forward10 else Icons.Rounded.Replay10, null,
                                         Modifier.size(34.dp), tint = cs.onPrimary,
                                     )
                                     Text(
@@ -659,14 +659,6 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LyricsView(lyricsUi, { c.currentPosition }, isPlaying, onRetry = { lyricsRetry++ }) { c.seekTo(it) }
                     }
-                    Text(
-                        (lyricsUi as? LyricsUi.Ready)?.let {
-                            (if (it.lyrics.synced) "Синхронизированный текст · " else "Текст · ") + it.source
-                        }.orEmpty(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
                 
                 }
                 @Composable fun SeekAndControls() {
@@ -725,17 +717,17 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     PillButton(
-                        speedLabel, Icons.Default.Speed, speed != 1f,
+                        speedLabel, Icons.Rounded.Speed, speed != 1f,
                         RoundedCornerShape(32.dp, 8.dp, 8.dp, 32.dp), Modifier.weight(1f),
                     ) { showSpeed = true }
                     if (showText) PillButton(
-                        "Текст", Icons.AutoMirrored.Filled.Notes, lyricsOpen,
+                        "Текст", Icons.AutoMirrored.Rounded.Notes, lyricsOpen,
                         RoundedCornerShape(8.dp), Modifier.weight(1f),
-                    ) { lyricsOpen = !lyricsOpen }
+                    ) { lyricsOpen = !lyricsOpen; if (lyricsOpen && wide) showQueue = false }
                     PillButton(
-                        "Далее", Icons.AutoMirrored.Filled.QueueMusic, wide && showQueue,
+                        "Далее", Icons.AutoMirrored.Rounded.QueueMusic, wide && showQueue,
                         RoundedCornerShape(if (showText) 8.dp else 8.dp, 32.dp, 32.dp, 8.dp), Modifier.weight(1f),
-                    ) { showQueue = if (wide) !showQueue else true }
+                    ) { showQueue = if (wide) !showQueue else true; if (wide && showQueue) lyricsOpen = false }
                 }
                 }
 
@@ -746,7 +738,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                             Text("Ничего не играет", color = cs.onSurfaceVariant)
                         }
                     }
-                } else if (wide) {
+                } else if (wide && (lyricsOpen || showQueue)) {
                     // ---- планшет: слева обложка и управление, справа текст или очередь ----
                     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 32.dp)) {
                         TopHeader()
@@ -754,7 +746,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                             Column(Modifier.weight(0.42f).fillMaxHeight()) {
                                 CoverBlock()
                                 SeekAndControls()
-                                Pills(showText = false)
+                                Pills(showText = true)
                             }
                             Column(Modifier.weight(0.58f).fillMaxHeight()) {
                                 if (showQueue) {
@@ -771,7 +763,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                 } else {
                     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
                         TopHeader()
-                        if (!lyricsOpen) CoverBlock() else LyricsBlock(compact = true)
+                        if (!lyricsOpen || wide) CoverBlock() else LyricsBlock(compact = true)
                         SeekAndControls()
                         Pills(showText = true)
                     }
@@ -817,7 +809,7 @@ internal fun CoverArt(cover: ImageBitmap?, modifier: Modifier, corner: Int) {
         if (cover != null) {
             Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
-            Icon(Icons.Default.MusicNote, null, Modifier.fillMaxSize(0.4f), tint = cs.onSecondaryContainer)
+            Icon(Icons.Rounded.MusicNote, null, Modifier.fillMaxSize(0.4f), tint = cs.onSecondaryContainer)
         }
     }
 }
@@ -831,7 +823,7 @@ private fun FavButton(on: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            if (on) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+            if (on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             contentDescription = "В избранное",
             tint = if (on) cs.onPrimary else cs.onSurface,
         )
@@ -908,25 +900,25 @@ private fun Controls(
             if (shuffle) cs.secondaryContainer else Color.Transparent, onClick = onShuffle,
         ) {
             Icon(
-                Icons.Default.Shuffle, "Перемешать", Modifier.size(24.dp),
+                Icons.Rounded.Shuffle, "Перемешать", Modifier.size(24.dp),
                 tint = if (shuffle) cs.onSecondaryContainer else cs.onSurfaceVariant,
             )
         }
         }
         SlotButton { MorphButton(64.dp * k, 64.dp * k, 32.dp, 18.dp, false, cs.secondaryContainer, onClick = onPrev) {
-            Icon(Icons.Default.SkipPrevious, "Предыдущий", Modifier.size(30.dp), tint = cs.onSecondaryContainer)
+            Icon(Icons.Rounded.SkipPrevious, "Предыдущий", Modifier.size(30.dp), tint = cs.onSecondaryContainer)
         }
         }
         // пауза — «квадратик», воспроизведение — круг
         SlotButton { MorphButton(88.dp * k, 88.dp * k, 44.dp, 28.dp, isPlaying, cs.primary, onClick = onPlay) {
             Icon(
-                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 if (isPlaying) "Пауза" else "Играть", Modifier.size(40.dp), tint = cs.onPrimary,
             )
         }
         }
         SlotButton { MorphButton(64.dp * k, 64.dp * k, 32.dp, 18.dp, false, cs.secondaryContainer, onClick = onNext) {
-            Icon(Icons.Default.SkipNext, "Следующий", Modifier.size(30.dp), tint = cs.onSecondaryContainer)
+            Icon(Icons.Rounded.SkipNext, "Следующий", Modifier.size(30.dp), tint = cs.onSecondaryContainer)
         }
         }
         SlotButton { MorphButton(
@@ -935,7 +927,7 @@ private fun Controls(
             badge = if (repeat == Player.REPEAT_MODE_ONE) "1" else null, onClick = onRepeat,
         ) {
             Icon(
-                if (repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 "Повтор", Modifier.size(24.dp),
                 tint = if (repeatOn) cs.onSecondaryContainer else cs.onSurfaceVariant,
             )
@@ -1101,6 +1093,7 @@ private fun QueueSheet(c: MediaController, current: Int, playing: Boolean, shuff
     val cs = MaterialTheme.colorScheme
     val count = c.mediaItemCount
     val state = rememberLazyListState(initialFirstVisibleItemIndex = max(current - 1, 0))
+    LaunchedEffect(current) { state.animateScrollToItem(max(current - 1, 0)) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1121,7 +1114,7 @@ private fun QueueSheet(c: MediaController, current: Int, playing: Boolean, shuff
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val fg = if (shuffle) cs.onPrimary else cs.onSurface
-                Icon(Icons.Default.Shuffle, null, tint = fg)
+                Icon(Icons.Rounded.Shuffle, null, tint = fg)
                 Spacer(Modifier.width(10.dp))
                 Text("Перемешать", color = fg, style = MaterialTheme.typography.titleMedium)
             }
@@ -1138,12 +1131,13 @@ private fun QueueSheet(c: MediaController, current: Int, playing: Boolean, shuff
 private fun QueueRow(path: String, current: Boolean, playing: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val info by produceState(Tracks.peek(path, 160), path) { value = Tracks.load(path, 160) }
+    val rowBg by animateColorAsState(if (current) cs.surfaceContainerHighest else cs.surfaceContainerHighest.copy(alpha = 0f), tween(450), label = "qrow")
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (current) cs.surfaceContainerHighest else Color.Transparent)
+            .background(rowBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

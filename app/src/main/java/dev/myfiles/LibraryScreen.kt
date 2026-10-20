@@ -19,12 +19,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -70,10 +70,10 @@ internal object Loaders {
 }
 
 private fun LibKind.icon(): ImageVector = when (this) {
-    LibKind.PHOTO -> Icons.Default.Image
-    LibKind.AUDIO -> Icons.Default.MusicNote
-    LibKind.VIDEO -> Icons.Default.Movie
-    LibKind.DOCS -> Icons.Default.Description
+    LibKind.PHOTO -> Icons.Rounded.Image
+    LibKind.AUDIO -> Icons.Rounded.MusicNote
+    LibKind.VIDEO -> Icons.Rounded.Movie
+    LibKind.DOCS -> Icons.Rounded.Description
 }
 
 internal fun LibKind.color() = when (this) {
@@ -106,7 +106,7 @@ fun LibraryScreen(vm: ExplorerViewModel, kind: LibKind) {
                 title = { Text(kind.label) },
                 navigationIcon = {
                     IconButton(onClick = { vm.back() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -123,7 +123,7 @@ fun LibraryScreen(vm: ExplorerViewModel, kind: LibKind) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
-                        Icons.Default.FolderOpen, null, Modifier.size(64.dp),
+                        Icons.Rounded.FolderOpen, null, Modifier.size(64.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     )
                     Spacer(Modifier.height(12.dp))

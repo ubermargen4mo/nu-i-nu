@@ -27,14 +27,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,11 +97,11 @@ fun CleanScreen(vm: ExplorerViewModel) {
     Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.back() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
             }
             Text("Основная память", fontSize = 20.sp, modifier = Modifier.weight(1f).padding(start = 12.dp))
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ещё") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё") }
                 androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text("Обновить") },
@@ -215,14 +215,14 @@ private fun Analyze(
         val c = d.cats
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                CatRow(Icons.Default.Image, Color(0xFF7B1FA2), "Фото", c.photo)
-                CatRow(Icons.Default.PlayCircle, Color(0xFFC62828), "Видео", c.video)
-                CatRow(Icons.Default.FolderZip, Color(0xFF78909C), "Сжатые файлы", c.archives)
+                CatRow(Icons.Rounded.Image, Color(0xFF7B1FA2), "Фото", c.photo)
+                CatRow(Icons.Rounded.PlayCircle, Color(0xFFC62828), "Видео", c.video)
+                CatRow(Icons.Rounded.FolderZip, Color(0xFF78909C), "Сжатые файлы", c.archives)
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                CatRow(Icons.Default.MusicNote, Color(0xFF00897B), "Аудио", c.audio)
-                CatRow(Icons.Default.Description, Color(0xFF2B5797), "Документы", c.docs)
-                CatRow(Icons.Default.MoreHoriz, Color(0xFF78909C), "Другое", c.other)
+                CatRow(Icons.Rounded.MusicNote, Color(0xFF00897B), "Аудио", c.audio)
+                CatRow(Icons.Rounded.Description, Color(0xFF2B5797), "Документы", c.docs)
+                CatRow(Icons.Rounded.MoreHoriz, Color(0xFF78909C), "Другое", c.other)
             }
         }
     }

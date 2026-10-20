@@ -30,10 +30,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -227,11 +227,11 @@ private fun MiniBar(
                 }
             }
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onPrev), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.SkipPrevious, "Предыдущий", Modifier.size(26.dp), tint = cs.onSurface)
+                Icon(Icons.Rounded.SkipPrevious, "Предыдущий", Modifier.size(26.dp), tint = cs.onSurface)
             }
             RingPlay(playing, progress, onToggle)
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onNext), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.SkipNext, "Следующий", Modifier.size(26.dp), tint = cs.onSurface)
+                Icon(Icons.Rounded.SkipNext, "Следующий", Modifier.size(26.dp), tint = cs.onSurface)
             }
         }
     }
@@ -286,7 +286,7 @@ private fun RingPlay(playing: Boolean, progress: Float, onClick: () -> Unit) {
         }
         Box(Modifier.size(34.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
             Icon(
-                if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 if (playing) "Пауза" else "Играть", Modifier.size(20.dp),
                 tint = if (playing) cs.onPrimary else cs.onPrimaryContainer,
             )

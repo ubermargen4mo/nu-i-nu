@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.media3.common.PlaybackParameters
-import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -39,21 +39,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -395,7 +395,7 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                GlassButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onBack)
+                GlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", onBack)
                 Box(
                     Modifier
                         .weight(1f)
@@ -417,9 +417,9 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                     Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassButton(Icons.Default.Subtitles, "Субтитры", { dialog = VDlg.Subs; interaction++ }, flat = true)
-                    GlassButton(Icons.Default.Audiotrack, "Звуковые дорожки", { dialog = VDlg.Audio; interaction++ }, flat = true)
-                    GlassButton(Icons.Default.ScreenRotation, "Повернуть экран", {
+                    GlassButton(Icons.Rounded.Subtitles, "Субтитры", { dialog = VDlg.Subs; interaction++ }, flat = true)
+                    GlassButton(Icons.Rounded.Audiotrack, "Звуковые дорожки", { dialog = VDlg.Audio; interaction++ }, flat = true)
+                    GlassButton(Icons.Rounded.ScreenRotation, "Повернуть экран", {
                         orientation = (orientation + 1) % 3
                         activity.requestedOrientation = when (orientation) {
                             1 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -433,9 +433,9 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                         }
                         interaction++
                     }, flat = true)
-                    GlassButton(Icons.Default.Lock, "Заблокировать", { locked = true; interaction++ }, flat = true)
+                    GlassButton(Icons.Rounded.Lock, "Заблокировать", { locked = true; interaction++ }, flat = true)
                     Box {
-                        GlassButton(Icons.Default.MoreVert, "Ещё", { menu = true; interaction++ }, flat = true)
+                        GlassButton(Icons.Rounded.MoreVert, "Ещё", { menu = true; interaction++ }, flat = true)
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text("Заполнить экран") },
@@ -508,17 +508,17 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { exo.seekToPreviousMediaItem(); interaction++ }) {
-                        Icon(Icons.Default.SkipPrevious, "Предыдущее", tint = Color.White, modifier = Modifier.size(28.dp))
+                        Icon(Icons.Rounded.SkipPrevious, "Предыдущее", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
                     MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { seekBy(-seekMs); interaction++ }) {
-                        Icon(Icons.Default.Replay10, "Назад", tint = Color.White, modifier = Modifier.size(28.dp))
+                        Icon(Icons.Rounded.Replay10, "Назад", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
                     MorphButton(88.dp, 72.dp, 36.dp, 24.dp, isPlaying, cs.primary, onClick = { togglePlay() }) {
                         Icon(
                             when {
-                                ended -> Icons.Default.Replay
-                                isPlaying -> Icons.Default.Pause
-                                else -> Icons.Default.PlayArrow
+                                ended -> Icons.Rounded.Replay
+                                isPlaying -> Icons.Rounded.Pause
+                                else -> Icons.Rounded.PlayArrow
                             },
                             contentDescription = "Играть / пауза",
                             tint = cs.onPrimary,
@@ -526,10 +526,10 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                         )
                     }
                     MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { seekBy(seekMs); interaction++ }) {
-                        Icon(Icons.Default.Forward10, "Вперёд", tint = Color.White, modifier = Modifier.size(28.dp))
+                        Icon(Icons.Rounded.Forward10, "Вперёд", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
                     MorphButton(56.dp, 56.dp, 28.dp, 16.dp, false, glass, onClick = { exo.seekToNextMediaItem(); interaction++ }) {
-                        Icon(Icons.Default.SkipNext, "Следующее", tint = Color.White, modifier = Modifier.size(28.dp))
+                        Icon(Icons.Rounded.SkipNext, "Следующее", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
                 }
                 // Соединённая группа: скорость · формат кадра
@@ -539,11 +539,11 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                 ) {
                     val speedLabel = (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString().replace('.', ',')) + "×"
                     GroupPill(
-                        speedLabel, Icons.Default.Speed, speed != 1f,
+                        speedLabel, Icons.Rounded.Speed, speed != 1f,
                         RoundedCornerShape(26.dp, 8.dp, 8.dp, 26.dp), Modifier.weight(1f),
                     ) { dialog = VDlg.Speed; interaction++ }
                     GroupPill(
-                        if (fill) "Заполнить" else "По размеру", Icons.Default.AspectRatio, fill,
+                        if (fill) "Заполнить" else "По размеру", Icons.Rounded.AspectRatio, fill,
                         RoundedCornerShape(8.dp, 26.dp, 26.dp, 8.dp), Modifier.weight(1f),
                     ) { fill = !fill; interaction++ }
                 }
@@ -561,7 +561,7 @@ private fun VideoScreen(exo: ExoPlayer, onBack: () -> Unit) {
                 onClick = { locked = false; interaction++ },
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)),
             ) {
-                Icon(Icons.Default.LockOpen, contentDescription = "Разблокировать", tint = Color.White)
+                Icon(Icons.Rounded.LockOpen, contentDescription = "Разблокировать", tint = Color.White)
             }
         }
 

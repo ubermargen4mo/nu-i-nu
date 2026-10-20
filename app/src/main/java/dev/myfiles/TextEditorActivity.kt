@@ -18,15 +18,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Redo
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Redo
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -325,24 +325,24 @@ private fun EditorScreen(file: File, onClose: () -> Unit) {
                     },
                     navigationIcon = {
                         IconButton(onClick = { requestClose() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
                         }
                     },
                     actions = {
                         if (modified) {
-                            IconButton(onClick = { save(false) }) { Icon(Icons.Default.Save, contentDescription = "Сохранить") }
+                            IconButton(onClick = { save(false) }) { Icon(Icons.Rounded.Save, contentDescription = "Сохранить") }
                         }
                         IconButton(enabled = canUndo, onClick = { doUndo() }) {
-                            Icon(Icons.Default.Undo, contentDescription = "Отменить")
+                            Icon(Icons.Rounded.Undo, contentDescription = "Отменить")
                         }
                         IconButton(enabled = canRedo, onClick = { doRedo() }) {
-                            Icon(Icons.Default.Redo, contentDescription = "Повторить")
+                            Icon(Icons.Rounded.Redo, contentDescription = "Повторить")
                         }
                         IconButton(onClick = { findOpen = !findOpen }) {
-                            Icon(Icons.Default.Search, contentDescription = "Найти")
+                            Icon(Icons.Rounded.Search, contentDescription = "Найти")
                         }
                         Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ещё") }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
                                     text = { Text("Найти и заменить") },
@@ -509,7 +509,7 @@ private fun FindBar(
                 modifier = Modifier.weight(1f),
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, contentDescription = "Очистить") }
+                        IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, contentDescription = "Очистить") }
                     }
                 },
             )
@@ -519,8 +519,8 @@ private fun FindBar(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
-            IconButton(onClick = onPrev) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Предыдущее") }
-            IconButton(onClick = onNext) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Следующее") }
+            IconButton(onClick = onPrev) { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Предыдущее") }
+            IconButton(onClick = onNext) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Следующее") }
         }
         if (replaceMode) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -540,7 +540,7 @@ private fun FindBar(
             Text("Учитывать регистр", style = MaterialTheme.typography.bodySmall)
             Box(Modifier.weight(1f))
             TextButton(onClick = onToggleReplace) { Text(if (replaceMode) "Только поиск" else "Замена") }
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Закрыть поиск") }
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Закрыть поиск") }
         }
     }
 }

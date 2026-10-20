@@ -24,17 +24,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -283,18 +283,18 @@ private fun ArchiveScreen(archive: File, onClose: () -> Unit) {
                 },
                 navigationIcon = {
                     IconButton(onClick = { if (selected.isNotEmpty()) selected = emptySet() else onClose() }) {
-                        if (selected.isNotEmpty()) Icon(Icons.Default.Close, contentDescription = "Снять выделение")
-                        else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                        if (selected.isNotEmpty()) Icon(Icons.Rounded.Close, contentDescription = "Снять выделение")
+                        else Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад")
                     }
                 },
                 actions = {
                     if (selected.isNotEmpty()) {
                         IconButton(onClick = { selected = list.mapTo(LinkedHashSet()) { it.path } }) {
-                            Icon(Icons.Default.SelectAll, contentDescription = "Выбрать всё")
+                            Icon(Icons.Rounded.SelectAll, contentDescription = "Выбрать всё")
                         }
                     } else if (writable) {
                         IconButton(enabled = !busy && !loading && error == null, onClick = { newFolder = true }) {
-                            Icon(Icons.Default.CreateNewFolder, contentDescription = "Новая папка")
+                            Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Новая папка")
                         }
                     }
                     Box {
@@ -302,7 +302,7 @@ private fun ArchiveScreen(archive: File, onClose: () -> Unit) {
                             enabled = !busy && !loading && error == null,
                             onClick = { extractMenu = true },
                         ) {
-                            Icon(Icons.Default.Unarchive, contentDescription = "Распаковать")
+                            Icon(Icons.Rounded.Unarchive, contentDescription = "Распаковать")
                         }
                         DropdownMenu(expanded = extractMenu, onDismissRequest = { extractMenu = false }) {
                             val only = if (selected.isEmpty()) null else selected
@@ -337,7 +337,7 @@ private fun ArchiveScreen(archive: File, onClose: () -> Unit) {
             if (writable && Clip.files.isNotEmpty() && selected.isEmpty() && !loading && error == null) {
                 ExtendedFloatingActionButton(
                     text = { Text("Вставить (${Clip.files.size})") },
-                    icon = { Icon(Icons.Default.ContentPaste, null) },
+                    icon = { Icon(Icons.Rounded.ContentPaste, null) },
                     onClick = { if (!busy) paste() },
                     shape = RoundedCornerShape(20.dp),
                 )
@@ -354,13 +354,13 @@ private fun ArchiveScreen(archive: File, onClose: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(enabled = !busy, onClick = { copySel(false) }) { Icon(Icons.Default.ContentCopy, "Копировать") }
+                        IconButton(enabled = !busy, onClick = { copySel(false) }) { Icon(Icons.Rounded.ContentCopy, "Копировать") }
                         if (writable) {
-                            IconButton(enabled = !busy, onClick = { copySel(true) }) { Icon(Icons.Default.ContentCut, "Вырезать") }
+                            IconButton(enabled = !busy, onClick = { copySel(true) }) { Icon(Icons.Rounded.ContentCut, "Вырезать") }
                             if (selected.size == 1) {
-                                IconButton(enabled = !busy, onClick = { renaming = selected.first() }) { Icon(Icons.Default.Edit, "Переименовать") }
+                                IconButton(enabled = !busy, onClick = { renaming = selected.first() }) { Icon(Icons.Rounded.Edit, "Переименовать") }
                             }
-                            IconButton(enabled = !busy, onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Удалить из архива") }
+                            IconButton(enabled = !busy, onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Удалить из архива") }
                         }
                     }
                 }
@@ -492,7 +492,7 @@ private fun EntryRow(e: ArchiveEntry, selected: Boolean, onClick: () -> Unit, on
                 .background(if (selected) cs.primary else color.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) Icon(Icons.Default.Check, null, tint = cs.onPrimary)
+            if (selected) Icon(Icons.Rounded.Check, null, tint = cs.onPrimary)
             else Icon(kindIcon(kind), null, tint = color)
         }
         Spacer(Modifier.width(14.dp))

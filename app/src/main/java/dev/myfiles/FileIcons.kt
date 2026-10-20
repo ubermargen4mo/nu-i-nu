@@ -9,33 +9,33 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Article
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material.icons.filled.DataObject
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.ListAlt
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.ListAlt
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,44 +78,44 @@ private val cWeb = Color(0xFFD1773A)
 private val cSub = Color(0xFF7A6BB0)
 private val cDesign = Color(0xFF3F8FA8)
 
-private val word = FileBadge(cWord, Icons.Default.Description, 'W', Color(0xFF22447A))
-private val excel = FileBadge(cExcel, Icons.Default.TableChart, 'X', Color(0xFF1F6340))
-private val ppt = FileBadge(cPpt, Icons.Default.Description, 'P', Color(0xFFA24626))
-private val generic = FileBadge(cMisc, Icons.Default.InsertDriveFile)
+private val word = FileBadge(cWord, Icons.Rounded.Description, 'W', Color(0xFF22447A))
+private val excel = FileBadge(cExcel, Icons.Rounded.TableChart, 'X', Color(0xFF1F6340))
+private val ppt = FileBadge(cPpt, Icons.Rounded.Description, 'P', Color(0xFFA24626))
+private val generic = FileBadge(cMisc, Icons.Rounded.InsertDriveFile)
 
 /** Значок по расширению; для незнакомых — общий значок файла. */
 internal fun badgeOrGeneric(ext: String): FileBadge = when (ext.lowercase()) {
     "doc", "docx", "dot", "dotx", "docm", "rtf", "odt" -> word
     "xls", "xlsx", "xlsm", "xlsb", "ods" -> excel
     "ppt", "pptx", "pps", "ppsx", "odp" -> ppt
-    "pdf" -> FileBadge(cPdf, Icons.Default.PictureAsPdf)
-    "txt" -> FileBadge(cText, Icons.Default.Description)
-    "md", "markdown" -> FileBadge(cText, Icons.Default.Article)
-    "log" -> FileBadge(cText, Icons.Default.ListAlt)
-    "csv", "tsv" -> FileBadge(cData, Icons.Default.TableChart)
-    "db", "sqlite", "sqlite3", "mdb", "sql" -> FileBadge(cData, Icons.Default.Storage)
-    "json" -> FileBadge(cCode, Icons.Default.DataObject)
+    "pdf" -> FileBadge(cPdf, Icons.Rounded.PictureAsPdf)
+    "txt" -> FileBadge(cText, Icons.Rounded.Description)
+    "md", "markdown" -> FileBadge(cText, Icons.Rounded.Article)
+    "log" -> FileBadge(cText, Icons.Rounded.ListAlt)
+    "csv", "tsv" -> FileBadge(cData, Icons.Rounded.TableChart)
+    "db", "sqlite", "sqlite3", "mdb", "sql" -> FileBadge(cData, Icons.Rounded.Storage)
+    "json" -> FileBadge(cCode, Icons.Rounded.DataObject)
     "xml", "kt", "kts", "java", "py", "js", "mjs", "ts", "tsx", "jsx", "c", "h", "cpp", "hpp", "cc",
-    "cs", "go", "rs", "php", "rb", "gradle", "swift", "dart", "lua" -> FileBadge(cCode, Icons.Default.Code)
-    "sh", "bat", "cmd", "ps1" -> FileBadge(cCode, Icons.Default.Terminal)
-    "yml", "yaml", "ini", "conf", "cfg", "properties", "toml" -> FileBadge(cCode, Icons.Default.Settings)
-    "html", "htm", "url", "webloc" -> FileBadge(cWeb, Icons.Default.Language)
-    "css", "scss" -> FileBadge(cWeb, Icons.Default.Palette)
+    "cs", "go", "rs", "php", "rb", "gradle", "swift", "dart", "lua" -> FileBadge(cCode, Icons.Rounded.Code)
+    "sh", "bat", "cmd", "ps1" -> FileBadge(cCode, Icons.Rounded.Terminal)
+    "yml", "yaml", "ini", "conf", "cfg", "properties", "toml" -> FileBadge(cCode, Icons.Rounded.Settings)
+    "html", "htm", "url", "webloc" -> FileBadge(cWeb, Icons.Rounded.Language)
+    "css", "scss" -> FileBadge(cWeb, Icons.Rounded.Palette)
     "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "jar", "zst", "cab" ->
-        FileBadge(cArchive, Icons.Default.FolderZip)
-    "apks", "xapk", "apkm" -> FileBadge(cArchive, Icons.Default.Android)
-    "epub", "fb2", "mobi", "azw3", "djvu", "djv", "cbz", "cbr" -> FileBadge(cBook, Icons.Default.MenuBook)
-    "iso", "img", "dmg", "bin", "vhd", "vmdk" -> FileBadge(cDisk, Icons.Default.Album)
-    "exe", "msi", "dll", "so", "deb", "rpm" -> FileBadge(cDisk, Icons.Default.Apps)
-    "torrent" -> FileBadge(cMisc, Icons.Default.CloudDownload)
-    "ttf", "otf", "woff", "woff2" -> FileBadge(cDesign, Icons.Default.TextFields)
-    "svg", "ai", "eps" -> FileBadge(cDesign, Icons.Default.Draw)
-    "psd", "xcf", "kra" -> FileBadge(cDesign, Icons.Default.Brush)
-    "vcf" -> FileBadge(cMisc, Icons.Default.Contacts)
-    "ics" -> FileBadge(cMisc, Icons.Default.Event)
-    "gpx", "kml", "kmz" -> FileBadge(cMisc, Icons.Default.Place)
-    "srt", "ass", "ssa", "vtt", "sub", "lrc" -> FileBadge(cSub, Icons.Default.Subtitles)
-    "cer", "crt", "pem", "key", "p12", "pfx", "gpg", "asc" -> FileBadge(cMisc, Icons.Default.VerifiedUser)
+        FileBadge(cArchive, Icons.Rounded.FolderZip)
+    "apks", "xapk", "apkm" -> FileBadge(cArchive, Icons.Rounded.Android)
+    "epub", "fb2", "mobi", "azw3", "djvu", "djv", "cbz", "cbr" -> FileBadge(cBook, Icons.Rounded.MenuBook)
+    "iso", "img", "dmg", "bin", "vhd", "vmdk" -> FileBadge(cDisk, Icons.Rounded.Album)
+    "exe", "msi", "dll", "so", "deb", "rpm" -> FileBadge(cDisk, Icons.Rounded.Apps)
+    "torrent" -> FileBadge(cMisc, Icons.Rounded.CloudDownload)
+    "ttf", "otf", "woff", "woff2" -> FileBadge(cDesign, Icons.Rounded.TextFields)
+    "svg", "ai", "eps" -> FileBadge(cDesign, Icons.Rounded.Draw)
+    "psd", "xcf", "kra" -> FileBadge(cDesign, Icons.Rounded.Brush)
+    "vcf" -> FileBadge(cMisc, Icons.Rounded.Contacts)
+    "ics" -> FileBadge(cMisc, Icons.Rounded.Event)
+    "gpx", "kml", "kmz" -> FileBadge(cMisc, Icons.Rounded.Place)
+    "srt", "ass", "ssa", "vtt", "sub", "lrc" -> FileBadge(cSub, Icons.Rounded.Subtitles)
+    "cer", "crt", "pem", "key", "p12", "pfx", "gpg", "asc" -> FileBadge(cMisc, Icons.Rounded.VerifiedUser)
     else -> generic
 }
 

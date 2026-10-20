@@ -21,10 +21,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -202,7 +202,7 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Folder, null, tint = androidx.compose.ui.graphics.Color(0xFFF5B83D))
+        Icon(Icons.Rounded.Folder, null, tint = androidx.compose.ui.graphics.Color(0xFFF5B83D))
         Spacer(Modifier.width(12.dp))
         Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -229,7 +229,7 @@ private fun PasswordField(
         trailingIcon = {
             IconButton(onClick = onToggleShow) {
                 Icon(
-                    if (show) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                     contentDescription = "Показать пароль",
                 )
             }
@@ -488,7 +488,7 @@ fun ApkDialog(file: File, onInstall: () -> Unit, onDismiss: () -> Unit) {
                 if (img != null) {
                     androidx.compose.foundation.Image(img, null, Modifier.size(44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
                 } else {
-                    Icon(Icons.Default.Android, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.Android, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)

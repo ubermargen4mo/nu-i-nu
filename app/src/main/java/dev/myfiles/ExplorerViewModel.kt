@@ -471,6 +471,12 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         searchQuery = ""
     }
 
+    /** Поиск с главного экрана: открывает основную память и сразу включает строку поиска. */
+    fun searchEverywhere() {
+        if (route != Route.Files || virtualTitle != null) navigate(roots.first().file)
+        startSearch()
+    }
+
     fun updateQuery(q: String) {
         searchQuery = q
         searchJob?.cancel()
