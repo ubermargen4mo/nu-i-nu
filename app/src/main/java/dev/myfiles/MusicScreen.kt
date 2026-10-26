@@ -12,6 +12,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,10 +44,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -53,6 +57,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -76,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -85,14 +91,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -121,12 +132,14 @@ private class MusicState(private val app: Context) {
     var songs by mutableStateOf<List<Song>?>(null)
     var albums by mutableStateOf<List<UserAlbum>>(emptyList())
     var favs by mutableStateOf<Set<String>>(emptySet())
+    var tagEdits by mutableStateOf<List<TagAlbumEdit>>(emptyList())
     private var index: Map<String, Song> = emptyMap()
 
     init { Albums.attach(app) }
 
     suspend fun refresh() {
         albums = withContext(Dispatchers.IO) { Albums.load(app) }
+        tagEdits = withContext(Dispatchers.IO) { TagAlbums.load(app) }
         favs = Favorites.load(app)
         val s = MusicLibrary.scan(app)
         index = s.associateBy { it.path }
@@ -178,6 +191,64 @@ private class MusicState(private val app: Context) {
         commit(albums.map { if (it.id == id) it.copy(tracks = it.tracks - path, rev = now()) else it })
     }
 
+    fun setOrder(id: String, order: List<String>) {
+        commit(albums.map {
+            if (it.id == id) it.copy(tracks = order + (it.tracks - order.toSet()), rev = now()) else it
+        })
+    }
+
+    // ---- правки альбомов из тегов (сами теги файлов не меняются)
+
+    private fun commitTags(list: List<TagAlbumEdit>) {
+        tagEdits = list
+        TagAlbums.save(app, list)
+    }
+
+    private fun tagEdit(key: String) = tagEdits.firstOrNull { it.key == key } ?: TagAlbums.blank(key)
+
+    private fun updateTag(key: String, change: (TagAlbumEdit) -> TagAlbumEdit) {
+        val n = change(tagEdit(key)).copy(rev = now())
+        commitTags(tagEdits.filter { it.key != key } + n)
+    }
+
+    suspend fun editTagAlbum(key: String, name: String, subtitle: String, desc: String, coverUri: Uri?) {
+        val cur = tagEdit(key)
+        val cover = if (coverUri != null) Albums.saveCover(app, TagAlbums.coverId(key), coverUri, cur.cover) ?: cur.cover else cur.cover
+        val t = name.trim()
+        val sub = subtitle.trim()
+        updateTag(key) {
+            it.copy(
+                title = if (t.isNotEmpty() && t != key) t else null,
+                subtitle = if (sub.isNotEmpty()) sub else null,
+                description = desc.trim(),
+                cover = cover,
+            )
+        }
+    }
+
+    fun resetTagCover(key: String) {
+        Albums.deleteCover(tagEdit(key).cover)
+        updateTag(key) { it.copy(cover = null) }
+    }
+
+    fun addTagTracks(key: String, paths: List<String>) {
+        updateTag(key) { it.copy(added = (it.added + paths).distinct(), removed = it.removed - paths.toSet()) }
+    }
+
+    fun removeTagTrack(key: String, path: String) {
+        updateTag(key) { it.copy(added = it.added - path, removed = (it.removed + path).distinct(), order = it.order - path) }
+    }
+
+    fun setTagOrder(key: String, order: List<String>) {
+        updateTag(key) { it.copy(order = order) }
+    }
+
+    fun resetTagAlbum(key: String) {
+        val cur = tagEdits.firstOrNull { it.key == key } ?: return
+        Albums.deleteCover(cur.cover)
+        commitTags(tagEdits.filter { it.key != key })
+    }
+
     fun deleteAlbum(id: String) {
         val cur = albums.firstOrNull { it.id == id } ?: return
         Albums.deleteCover(cur.cover)
@@ -195,6 +266,7 @@ private class MusicEnv(
     /** Открыть диалог «Новый альбом»; песни из списка попадут в него сразу. */
     val newAlbum: (List<String>) -> Unit,
     val addToAlbum: (Song) -> Unit,
+    val editTags: (Song) -> Unit,
 )
 
 /** То, что можно сделать с песней из её меню «⋯». */
@@ -203,6 +275,7 @@ private class SongActions(
     val onFav: (Song) -> Unit,
     val onNext: (Song) -> Unit,
     val onAddToAlbum: (Song) -> Unit,
+    val onEditTags: (Song) -> Unit,
     val onRemove: ((Song) -> Unit)? = null,
 )
 
@@ -214,6 +287,10 @@ private class AlbumModel(
     val customCover: String?,
     val songs: List<Song>,
     val userId: String?,
+    /** Ключ альбома из тегов (исходное название), если это он. */
+    val tagKey: String? = null,
+    /** У альбома из тегов есть правки пользователя. */
+    val edited: Boolean = false,
 )
 
 // ======================= Воспроизведение =======================
@@ -258,7 +335,7 @@ private fun rememberNowPlaying(): State<Pair<String, Boolean>> =
 
 @Composable
 private fun rememberSongCover(path: String, px: Int): ImageBitmap? {
-    val v by produceState<ImageBitmap?>(Tracks.peek(path, px)?.cover, path, px) {
+    val v by produceState<ImageBitmap?>(Tracks.peek(path, px)?.cover, path, px, Tracks.rev) {
         value = Tracks.load(path, px).cover
     }
     return v
@@ -298,6 +375,7 @@ fun MusicScreen(vm: ExplorerViewModel) {
 
     var pickSong by remember { mutableStateOf<Song?>(null) }
     var createWith by remember { mutableStateOf<List<String>?>(null) }
+    var tagSong by remember { mutableStateOf<Song?>(null) }
 
     val env = MusicEnv(
         st = st, vm = vm, ctx = ctx,
@@ -305,8 +383,9 @@ fun MusicScreen(vm: ExplorerViewModel) {
         back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) else vm.back() },
         newAlbum = { createWith = it },
         addToAlbum = { pickSong = it },
+        editTags = { tagSong = it },
     )
-    val tagAlbums = remember(st.songs) { MusicLibrary.tagAlbums(st.songs.orEmpty()) }
+    val tagAlbums = remember(st.songs, st.tagEdits) { TagAlbums.build(st.songs.orEmpty(), st.tagEdits) }
 
     Crossfade(targetState = stack.last(), animationSpec = tween(220), label = "musicPage") { p ->
         when (p) {
@@ -328,16 +407,17 @@ fun MusicScreen(vm: ExplorerViewModel) {
                 }
             }
             is Page.TagAlbumPage -> {
-                val list = tagAlbums.firstOrNull { it.first == p.name }?.second.orEmpty()
-                val artists = list.map { it.artist }.filter { it.isNotEmpty() }.distinct()
-                val model = remember(p.name, list) {
-                    AlbumModel(
-                        key = "t:${p.name}:${list.size}", title = p.name,
-                        kind = if (artists.size == 1) artists[0] else "Разные исполнители",
-                        description = "", customCover = null, songs = list, userId = null,
-                    )
+                val a = tagAlbums.firstOrNull { it.key == p.name }
+                if (a == null) Box(Modifier.fillMaxSize()) else {
+                    val model = remember(a) {
+                        AlbumModel(
+                            key = "t:${a.key}:${a.rev}:${a.songs.size}", title = a.title, kind = a.subtitle,
+                            description = a.description, customCover = a.cover, songs = a.songs, userId = null,
+                            tagKey = a.key, edited = a.edited,
+                        )
+                    }
+                    AlbumPage(env, model, now, false)
                 }
-                AlbumPage(env, model, now, false)
             }
         }
     }
@@ -358,13 +438,20 @@ fun MusicScreen(vm: ExplorerViewModel) {
         AlbumEditDialog(
             title = "Новый альбом", initialName = "", initialDesc = "", currentCover = null, confirmText = "Создать",
             onDismiss = { createWith = null },
-            onConfirm = { name, desc, uri ->
+            onConfirm = { name, desc, uri, _ ->
                 createWith = null
                 scope.launch {
                     val a = st.createAlbum(name, desc, tracks, uri)
                     stack.add(Page.UserAlbumPage(a.id, autoAdd = tracks.isEmpty()))
                 }
             },
+        )
+    }
+    tagSong?.let { song ->
+        TagEditorDialog(
+            path = song.path,
+            onDismiss = { tagSong = null },
+            onSaved = { scope.launch { st.refresh() } },
         )
     }
 }
@@ -384,7 +471,7 @@ private fun MusicTopBar(title: String, onBack: () -> Unit, actions: @Composable 
 // ======================= Главная =======================
 
 @Composable
-private fun MusicHomePage(env: MusicEnv, tagAlbums: List<Pair<String, List<Song>>>) {
+private fun MusicHomePage(env: MusicEnv, tagAlbums: List<TagAlbum>) {
     val st = env.st
     val cs = MaterialTheme.colorScheme
     val songs = st.songs
@@ -462,12 +549,12 @@ private fun MusicHomePage(env: MusicEnv, tagAlbums: List<Pair<String, List<Song>
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                items(tagAlbums, key = { it.first }) { (name, list) ->
-                                    val src = remember(name, list.size) {
-                                        CoverSource("t:$name:${list.size}", null, list.map { it.path })
+                                items(tagAlbums, key = { it.key }) { a ->
+                                    val src = remember(a) {
+                                        CoverSource("t:${a.key}:${a.rev}:${a.songs.size}", a.cover, a.songs.map { it.path })
                                     }
-                                    AlbumTile(name, countText(list.size), src, tile) {
-                                        env.push(Page.TagAlbumPage(name))
+                                    AlbumTile(a.title, countText(a.songs.size), src, tile) {
+                                        env.push(Page.TagAlbumPage(a.key))
                                     }
                                 }
                             }
@@ -643,6 +730,7 @@ private fun songActions(env: MusicEnv, onRemove: ((Song) -> Unit)?) = SongAction
     onFav = { env.st.toggleFav(it.path) },
     onNext = { playNext(env.ctx, it.path) },
     onAddToAlbum = { env.addToAlbum(it) },
+    onEditTags = { env.editTags(it) },
     onRemove = onRemove,
 )
 
@@ -706,6 +794,11 @@ private fun SongRow(
                     leadingIcon = { Icon(Icons.Rounded.LibraryAdd, null) },
                     onClick = { menu = false; acts.onAddToAlbum(song) },
                 )
+                DropdownMenuItem(
+                    text = { Text("Изменить теги…") },
+                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                    onClick = { menu = false; acts.onEditTags(song) },
+                )
                 val fav = song.path in acts.favs
                 DropdownMenuItem(
                     text = { Text(if (fav) "Убрать из избранного" else "В избранное") },
@@ -727,8 +820,9 @@ private fun SongRow(
 // ======================= Альбом =======================
 
 /**
- * Страница альбома. Планшет: слева обложка, название и кнопки, справа список треков.
+ * Страница альбома. Планшет: слева крупная обложка, название и кнопки, справа список треков.
  * Телефон: всё в одной колонке. Цвета подстраиваются под обложку — как в плеере.
+ * Правятся и альбомы пользователя, и альбомы из тегов (там правки хранятся отдельно, теги файлов не меняются).
  */
 @Composable
 private fun AlbumPage(env: MusicEnv, model: AlbumModel, now: Pair<String, Boolean>, autoAdd: Boolean) {
@@ -741,34 +835,39 @@ private fun AlbumPage(env: MusicEnv, model: AlbumModel, now: Pair<String, Boolea
 
     CoverTheme(if (useCover) cover else null) {
         val cs = MaterialTheme.colorScheme
-        val editable = model.userId != null
+        val uid = model.userId
+        val tkey = model.tagKey
         var showAdd by remember { mutableStateOf(autoAdd) }
         var showEdit by remember { mutableStateOf(false) }
         var showDelete by remember { mutableStateOf(false) }
+        var showReset by remember { mutableStateOf(false) }
+        var showApplyCover by remember { mutableStateOf(false) }
+        var applying by remember { mutableStateOf(false) }
+        var reorder by remember { mutableStateOf(false) }
         var menu by remember { mutableStateOf(false) }
 
         val songs = model.songs
         val paths = remember(songs) { songs.map { it.path } }
-        val uid = model.userId
+        val addTracks: (List<String>) -> Unit = { p ->
+            if (uid != null) st.addTracks(uid, p) else if (tkey != null) st.addTagTracks(tkey, p)
+        }
+        val removeTrack: (String) -> Unit = { p ->
+            if (uid != null) st.removeTrack(uid, p) else if (tkey != null) st.removeTagTrack(tkey, p)
+        }
+        val setOrder: (List<String>) -> Unit = { o ->
+            if (uid != null) st.setOrder(uid, o) else if (tkey != null) st.setTagOrder(tkey, o)
+        }
         val acts = remember(st.favs, model.key) {
-            val remove: ((Song) -> Unit)? = if (uid != null) ({ s: Song -> st.removeTrack(uid, s.path) }) else null
-            songActions(env, remove)
+            songActions(env) { s: Song -> removeTrack(s.path) }
         }
         val total = songs.sumOf { it.durationMs }
         val meta = countText(songs.size) + if (total > 0) " · ${totalText(total)}" else ""
 
+        BackHandler(enabled = reorder) { reorder = false }
+
         val onPlay: () -> Unit = { playQueue(ctx, paths, 0, false) }
         val onShuffle: () -> Unit = { playQueue(ctx, paths, Random.nextInt(paths.size.coerceAtLeast(1)), true) }
-        val onPlus: () -> Unit = {
-            if (editable) {
-                showAdd = true
-            } else {
-                scope.launch {
-                    st.createAlbum(model.title, model.description, paths, null)
-                    toast(ctx, "Сохранено в «Мои альбомы»")
-                }
-            }
-        }
+        val onPlus: () -> Unit = { showAdd = true }
         val more: @Composable () -> Unit = {
             RoundButton(Icons.Rounded.MoreHoriz, "Ещё", true) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -777,47 +876,94 @@ private fun AlbumPage(env: MusicEnv, model: AlbumModel, now: Pair<String, Boolea
                     leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                     onClick = { menu = false; showEdit = true },
                 )
+                if (songs.size > 1) {
+                    DropdownMenuItem(
+                        text = { Text("Изменить порядок треков") },
+                        leadingIcon = { Icon(Icons.Rounded.SwapVert, null) },
+                        onClick = { menu = false; reorder = true },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Обложку альбома — всем трекам") },
+                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                    enabled = songs.isNotEmpty(),
+                    onClick = { menu = false; showApplyCover = true },
+                )
                 if (model.customCover != null) {
                     DropdownMenuItem(
                         text = { Text("Сбросить обложку") },
                         leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
-                        onClick = { menu = false; model.userId?.let { st.resetCover(it) } },
+                        onClick = {
+                            menu = false
+                            if (uid != null) st.resetCover(uid) else if (tkey != null) st.resetTagCover(tkey)
+                        },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text("Удалить альбом") },
-                    leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                    onClick = { menu = false; showDelete = true },
-                )
+                if (tkey != null) {
+                    DropdownMenuItem(
+                        text = { Text("Сохранить как мой альбом") },
+                        leadingIcon = { Icon(Icons.Rounded.LibraryAdd, null) },
+                        onClick = {
+                            menu = false
+                            scope.launch {
+                                st.createAlbum(model.title, model.description, paths, null)
+                                toast(ctx, "Сохранено в «Мои альбомы»")
+                            }
+                        },
+                    )
+                    if (model.edited) {
+                        DropdownMenuItem(
+                            text = { Text("Сбросить все правки") },
+                            leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                            onClick = { menu = false; showReset = true },
+                        )
+                    }
+                }
+                if (uid != null) {
+                    DropdownMenuItem(
+                        text = { Text("Удалить альбом") },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                        onClick = { menu = false; showDelete = true },
+                    )
+                }
             }
         }
 
         Scaffold(
             containerColor = cs.background,
-            topBar = { MusicTopBar("", env.back) },
+            topBar = {
+                MusicTopBar("", env.back) {
+                    if (reorder) TextButton(onClick = { reorder = false }) { Text("Готово") }
+                }
+            },
         ) { pad ->
             BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
                 val twoPane = maxWidth >= 640.dp
                 if (twoPane) {
+                    // Левая часть занимает почти половину экрана: обложка крупная, треки уезжают вправо
+                    val paneW = (maxWidth * 0.46f).coerceIn(360.dp, 680.dp)
+                    val side = minOf(paneW - 36.dp, maxHeight - 260.dp).coerceAtLeast(240.dp)
                     Row(Modifier.fillMaxSize()) {
                         Column(
-                            Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                            Modifier.width(paneW).fillMaxHeight().verticalScroll(rememberScrollState())
                                 .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
                         ) {
-                            AlbumInfo(cover, model, meta, songs.isNotEmpty(), editable, onPlay, onShuffle, onPlus, more)
+                            AlbumInfo(cover, model, meta, songs.isNotEmpty(), onPlay, onShuffle, onPlus, more, Modifier.width(side))
                         }
-                        TrackList(
-                            Modifier.weight(1f).fillMaxHeight(), songs, now, acts, editable,
+                        AlbumTracks(
+                            reorder, Modifier.weight(1f).fillMaxHeight(), songs, now, acts,
                             onAdd = { showAdd = true }, onPlayAt = { i -> playQueue(ctx, paths, i, null) },
+                            onOrder = setOrder,
                         )
                     }
                 } else {
-                    TrackList(
-                        Modifier.fillMaxSize(), songs, now, acts, editable,
+                    AlbumTracks(
+                        reorder, Modifier.fillMaxSize(), songs, now, acts,
                         onAdd = { showAdd = true }, onPlayAt = { i -> playQueue(ctx, paths, i, null) },
+                        onOrder = setOrder,
                         header = {
                             AlbumInfo(
-                                cover, model, meta, songs.isNotEmpty(), editable, onPlay, onShuffle, onPlus, more,
+                                cover, model, meta, songs.isNotEmpty(), onPlay, onShuffle, onPlus, more,
                                 Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                             )
                         },
@@ -826,29 +972,33 @@ private fun AlbumPage(env: MusicEnv, model: AlbumModel, now: Pair<String, Boolea
             }
         }
 
-        if (showAdd && model.userId != null) {
+        if (showAdd) {
             AddSongsSheet(
                 songs = st.songs.orEmpty(),
                 existing = paths.toSet(),
                 onDismiss = { showAdd = false },
                 onAdd = { picked ->
                     showAdd = false
-                    if (picked.isNotEmpty()) st.addTracks(model.userId, picked)
+                    if (picked.isNotEmpty()) addTracks(picked)
                 },
             )
         }
-        if (showEdit && model.userId != null) {
+        if (showEdit) {
             AlbumEditDialog(
                 title = "Изменить альбом", initialName = model.title, initialDesc = model.description,
+                initialSubtitle = if (tkey != null) model.kind else null,
                 currentCover = cover, confirmText = "Сохранить",
                 onDismiss = { showEdit = false },
-                onConfirm = { name, desc, uri ->
+                onConfirm = { name, desc, uri, sub ->
                     showEdit = false
-                    scope.launch { st.editAlbum(model.userId, name, desc, uri) }
+                    scope.launch {
+                        if (uid != null) st.editAlbum(uid, name, desc, uri)
+                        else if (tkey != null) st.editTagAlbum(tkey, name, sub, desc, uri)
+                    }
                 },
             )
         }
-        if (showDelete && model.userId != null) {
+        if (showDelete && uid != null) {
             AlertDialog(
                 onDismissRequest = { showDelete = false },
                 title = { Text("Удалить альбом «${model.title}»?") },
@@ -856,12 +1006,177 @@ private fun AlbumPage(env: MusicEnv, model: AlbumModel, now: Pair<String, Boolea
                 confirmButton = {
                     TextButton(onClick = {
                         showDelete = false
-                        st.deleteAlbum(model.userId)
+                        st.deleteAlbum(uid)
                         env.back()
                     }) { Text("Удалить") }
                 },
                 dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Отмена") } },
             )
+        }
+        if (showApplyCover) {
+            AlertDialog(
+                onDismissRequest = { showApplyCover = false },
+                title = { Text("Обложка всем трекам?") },
+                text = {
+                    Text("Текущая обложка альбома будет записана в теги ${countText(songs.size)}. Файлы изменятся, у треков своя обложка заменится.")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showApplyCover = false
+                        applying = true
+                        scope.launch {
+                            val c = TagEdit.albumCover(model.customCover, paths)
+                            if (c == null) {
+                                toast(ctx, "У альбома нет обложки")
+                            } else {
+                                val n = TagEdit.applyCover(ctx, paths, c)
+                                toast(ctx, "Обложка записана: $n из ${paths.size}")
+                                st.refresh()
+                            }
+                            applying = false
+                        }
+                    }) { Text("Записать") }
+                },
+                dismissButton = { TextButton(onClick = { showApplyCover = false }) { Text("Отмена") } },
+            )
+        }
+        if (applying) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Записываю обложку…") },
+                text = { CircularProgressIndicator() },
+                confirmButton = {},
+            )
+        }
+        if (showReset && tkey != null) {
+            AlertDialog(
+                onDismissRequest = { showReset = false },
+                title = { Text("Сбросить правки альбома?") },
+                text = { Text("Название, описание, обложка, добавленные и убранные треки и порядок вернутся к тому, что записано в тегах. Сами файлы не изменятся.") },
+                confirmButton = {
+                    TextButton(onClick = { showReset = false; st.resetTagAlbum(tkey) }) { Text("Сбросить") }
+                },
+                dismissButton = { TextButton(onClick = { showReset = false }) { Text("Отмена") } },
+            )
+        }
+    }
+}
+
+/** Обычный список треков или, в режиме перестановки, список с ручками для перетаскивания. */
+@Composable
+private fun AlbumTracks(
+    reorder: Boolean,
+    modifier: Modifier,
+    songs: List<Song>,
+    now: Pair<String, Boolean>,
+    acts: SongActions,
+    onAdd: () -> Unit,
+    onPlayAt: (Int) -> Unit,
+    onOrder: (List<String>) -> Unit,
+    header: (@Composable () -> Unit)? = null,
+) {
+    if (reorder) ReorderList(modifier, songs, onOrder, header)
+    else TrackList(modifier, songs, now, acts, true, onAdd, onPlayAt, header)
+}
+
+private val ReorderRowHeight = 64.dp
+
+/**
+ * Перестановка: тянешь за ручку справа, строки уступают место. Порядок сохраняется, когда палец отпущен.
+ * Высота строк одинаковая — по ней считается, когда менять места.
+ */
+@Composable
+private fun ReorderList(
+    modifier: Modifier,
+    songs: List<Song>,
+    onOrder: (List<String>) -> Unit,
+    header: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val rowPx = with(LocalDensity.current) { ReorderRowHeight.toPx() }
+    val items = remember { mutableStateListOf<Song>().apply { addAll(songs) } }
+    val listState = rememberLazyListState()
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+
+    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (header != null) item(key = "header") { header() }
+        itemsIndexed(items, key = { _, s -> s.path }) { _, s ->
+            val isDragged = dragging == s.path
+            val cover = rememberSongCover(s.path, 120)
+            val rowMod = if (isDragged) {
+                Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset }
+            } else {
+                Modifier.animateItem()
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(ReorderRowHeight)
+                    .then(rowMod)
+                    .padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isDragged) cs.secondaryContainer else Color.Transparent)
+                    .padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CoverArt(cover, Modifier.size(48.dp), 10)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (s.artist.isNotEmpty()) {
+                        Text(
+                            s.artist, style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    Modifier.size(56.dp).pointerInput(s.path) {
+                        detectDragGestures(
+                            onDragStart = { dragging = s.path; dragOffset = 0f },
+                            onDragEnd = {
+                                dragging = null
+                                dragOffset = 0f
+                                onOrder(items.map { it.path })
+                            },
+                            onDragCancel = {
+                                dragging = null
+                                dragOffset = 0f
+                                onOrder(items.map { it.path })
+                            },
+                            onDrag = { change, drag ->
+                                change.consume()
+                                dragOffset += drag.y
+                                var i = items.indexOfFirst { it.path == s.path }
+                                while (i >= 0 && dragOffset > rowPx / 2 && i < items.lastIndex) {
+                                    items.add(i + 1, items.removeAt(i)); i++; dragOffset -= rowPx
+                                }
+                                while (i >= 0 && dragOffset < -rowPx / 2 && i > 0) {
+                                    items.add(i - 1, items.removeAt(i)); i--; dragOffset += rowPx
+                                }
+                                // у края списка — прокручиваем
+                                val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.path }
+                                if (info != null) {
+                                    val center = info.offset + info.size / 2f + dragOffset
+                                    val d = when {
+                                        center < listState.layoutInfo.viewportStartOffset + rowPx -> -18f
+                                        center > listState.layoutInfo.viewportEndOffset - rowPx -> 18f
+                                        else -> 0f
+                                    }
+                                    if (d != 0f) {
+                                        listState.dispatchRawDelta(d)
+                                        dragOffset += d
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.DragHandle, contentDescription = "Перетащить", tint = cs.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -912,7 +1227,6 @@ private fun AlbumInfo(
     model: AlbumModel,
     meta: String,
     hasSongs: Boolean,
-    editable: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onPlus: () -> Unit,
@@ -945,12 +1259,8 @@ private fun AlbumInfo(
                     Text("Играть", color = cs.onPrimary, style = MaterialTheme.typography.titleMedium)
                 }
             }
-            if (editable) {
-                RoundButton(Icons.Rounded.Add, "Добавить песни", true, onPlus)
-                Box { more() }
-            } else {
-                RoundButton(Icons.Rounded.LibraryAdd, "Сохранить как мой альбом", hasSongs, onPlus)
-            }
+            RoundButton(Icons.Rounded.Add, "Добавить песни", true, onPlus)
+            Box { more() }
         }
         if (model.description.isNotBlank()) {
             Spacer(Modifier.height(16.dp))
@@ -969,12 +1279,15 @@ private fun AlbumEditDialog(
     currentCover: ImageBitmap?,
     confirmText: String,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, desc: String, cover: Uri?) -> Unit,
+    onConfirm: (name: String, desc: String, cover: Uri?, subtitle: String) -> Unit,
+    /** Строка под названием (исполнитель); null — не показывать. */
+    initialSubtitle: String? = null,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var name by remember { mutableStateOf(initialName) }
     var desc by remember { mutableStateOf(initialDesc) }
+    var subtitle by remember { mutableStateOf(initialSubtitle.orEmpty()) }
     var picked by remember { mutableStateOf<Uri?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) picked = it }
     val preview by produceState<ImageBitmap?>(currentCover, picked) {
@@ -998,6 +1311,12 @@ private fun AlbumEditDialog(
                     value = name, onValueChange = { name = it }, singleLine = true,
                     label = { Text("Название") }, modifier = Modifier.fillMaxWidth(),
                 )
+                if (initialSubtitle != null) {
+                    OutlinedTextField(
+                        value = subtitle, onValueChange = { subtitle = it }, singleLine = true,
+                        label = { Text("Исполнитель") }, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 OutlinedTextField(
                     value = desc, onValueChange = { desc = it }, minLines = 2, maxLines = 5,
                     label = { Text("Описание") }, modifier = Modifier.fillMaxWidth(),
@@ -1009,7 +1328,7 @@ private fun AlbumEditDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name, desc, picked) }) { Text(confirmText) }
+            TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name, desc, picked, subtitle) }) { Text(confirmText) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )

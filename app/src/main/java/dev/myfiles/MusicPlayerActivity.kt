@@ -225,6 +225,17 @@ private fun decodeScaled(bytes: ByteArray, maxPx: Int): Bitmap? {
 internal object Tracks {
     private val cache = LruCache<String, TrackInfo>(300)
 
+    /** Растёт после правки тегов: экраны с названием и обложкой перечитывают файл. */
+    var rev by mutableIntStateOf(0)
+        private set
+
+    /** Файл изменился (теги, обложка): забываем всё, что о нём кэшировано. */
+    fun invalidate(path: String) {
+        val prefix = "$path#"
+        for (k in cache.snapshot().keys) if (k.startsWith(prefix)) cache.remove(k)
+        rev++
+    }
+
     fun peek(path: String, maxPx: Int): TrackInfo? = cache.get("$path#$maxPx")
 
     suspend fun load(path: String, maxPx: Int): TrackInfo = withContext(Dispatchers.IO) {
@@ -399,6 +410,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
+    var showTagEditor by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var lyricsOpen by remember { mutableStateOf(false) }
     var seekHint by remember { mutableIntStateOf(0) }
@@ -434,7 +446,7 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
 
     // Обложка: сначала из плеера, иначе читаем теги сами
     // Теги храним вместе с путём: после смены трека чужие данные не подставляются, пока грузятся новые
-    val tagLoaded by produceState<Pair<String, TrackInfo>?>(null, currentId) {
+    val tagLoaded by produceState<Pair<String, TrackInfo>?>(null, currentId, Tracks.rev) {
         value = null
         if (currentId.isNotEmpty()) value = currentId to Tracks.load(currentId, 1024)
     }
@@ -549,6 +561,10 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
                             DropdownMenuItem(
                                 text = { Text("Скорость воспроизведения") },
                                 onClick = { menu = false; showSpeed = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Изменить теги") },
+                                onClick = { menu = false; showTagEditor = true },
                             )
                             DropdownMenuItem(
                                 text = { Text("Свойства") },
@@ -793,6 +809,9 @@ private fun MusicScreen(c: MediaController?, onBack: () -> Unit) {
         }
         if (showDetails && currentId.isNotEmpty()) {
             PropertiesDialog(File(currentId)) { showDetails = false }
+        }
+        if (showTagEditor && currentId.isNotEmpty()) {
+            TagEditorDialog(path = currentId, onDismiss = { showTagEditor = false })
         }
     }
 }
@@ -1130,7 +1149,7 @@ private fun QueueSheet(c: MediaController, current: Int, playing: Boolean, shuff
 @Composable
 private fun QueueRow(path: String, current: Boolean, playing: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val info by produceState(Tracks.peek(path, 160), path) { value = Tracks.load(path, 160) }
+    val info by produceState(Tracks.peek(path, 160), path, Tracks.rev) { value = Tracks.load(path, 160) }
     val rowBg by animateColorAsState(if (current) cs.surfaceContainerHighest else cs.surfaceContainerHighest.copy(alpha = 0f), tween(450), label = "qrow")
     Row(
         Modifier

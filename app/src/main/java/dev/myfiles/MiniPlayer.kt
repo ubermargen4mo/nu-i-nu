@@ -160,7 +160,7 @@ fun MiniPlayerHost(modifier: Modifier = Modifier, style: MiniStyle = MiniStyle.B
 
     androidx.compose.runtime.SideEffect { onShown(hasItems) }
     val path = item?.mediaId.orEmpty()
-    val info by produceState<TrackInfo?>(if (path.isEmpty()) null else Tracks.peek(path, 160), path) {
+    val info by produceState<TrackInfo?>(if (path.isEmpty()) null else Tracks.peek(path, 160), path, Tracks.rev) {
         value = if (path.isEmpty()) null else Tracks.load(path, 160)
     }
     val title = info?.title?.takeIf { it.isNotBlank() } ?: item?.mediaMetadata?.title?.toString().orEmpty()

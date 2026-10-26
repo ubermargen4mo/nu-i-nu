@@ -24,6 +24,8 @@ data class Song(
     val album: String,
     val durationMs: Long,
     val added: Long,
+    /** Номер трека из тегов (у многодисковых — диск*1000+трек), 0 — не указан. */
+    val track: Int = 0,
 )
 
 object MusicLibrary {
@@ -41,6 +43,7 @@ object MusicLibrary {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.TRACK,
         )
         runCatching {
             ctx.contentResolver.query(
@@ -59,6 +62,7 @@ object MusicLibrary {
                         album = clean(c.getString(3)),
                         durationMs = c.getLong(4),
                         added = c.getLong(5),
+                        track = c.getInt(6),
                     )
                 }
             }
@@ -73,7 +77,7 @@ object MusicLibrary {
         return Song(path, f.nameWithoutExtension, "", "", 0L, f.lastModified() / 1000)
     }
 
-    /** Альбомы из тегов: от двух треков, папки-«альбомы» (название = имя папки) не считаются. */
+    /** Альбомы из тегов: от двух треков, папки-«альбомы» (название = имя папки) не считаются. Внутри — по номеру трека. */
     fun tagAlbums(songs: List<Song>): List<Pair<String, List<Song>>> =
         songs.filter { it.album.isNotEmpty() }
             .groupBy { it.album }
@@ -82,8 +86,12 @@ object MusicLibrary {
                     list.any { it.artist.isNotEmpty() } &&
                     !list.all { File(it.path).parentFile?.name == name }
             }
-            .map { it.key to it.value }
+            .map { it.key to byTrack(it.value) }
             .sortedBy { it.first.lowercase() }
+
+    private fun byTrack(list: List<Song>): List<Song> =
+        if (list.none { it.track > 0 }) list
+        else list.sortedWith(compareBy({ if (it.track > 0) it.track else Int.MAX_VALUE }, { it.title.lowercase() }))
 }
 
 /**
@@ -159,6 +167,7 @@ object Albums {
     /** Файл переименован или перемещён (в том числе папкой целиком) — обновляем ссылки в альбомах. */
     fun remap(oldPath: String, newPath: String) {
         val ctx = app ?: return
+        TagAlbums.remap(ctx, oldPath, newPath)
         io.execute {
             synchronized(lock) {
                 runCatching {
@@ -253,4 +262,154 @@ object MusicCovers {
     }
 
     fun peek(src: CoverSource, maxPx: Int): ImageBitmap? = cache.get("${src.key}#$maxPx")
+
+    /** Сбрасывает все обложки (после правки тегов файлов, когда встроенные картинки изменились). */
+    fun clear() = cache.evictAll()
+}
+
+// ======================= Альбомы из тегов: правки пользователя =======================
+
+/**
+ * Правки альбома, который сам собирается из тегов (по названию альбома).
+ * Теги файлов не трогаются: названия, описание, обложка, добавленные/убранные треки и порядок хранятся отдельно.
+ * Ключ — исходное название альбома из тегов.
+ */
+data class TagAlbumEdit(
+    val key: String,
+    val title: String?,
+    val subtitle: String?,
+    val description: String,
+    /** Своя обложка (копия во внутренней папке) или null. */
+    val cover: String?,
+    /** Треки, добавленные вручную. */
+    val added: List<String>,
+    /** Треки из тегов, убранные из альбома. */
+    val removed: List<String>,
+    /** Пользовательский порядок; пути, которых здесь нет, идут после них в обычном порядке. */
+    val order: List<String>,
+    val rev: Long,
+)
+
+/** Альбом из тегов с уже применёнными правками. */
+class TagAlbum(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val description: String,
+    val cover: String?,
+    val songs: List<Song>,
+    val rev: Long,
+    val edited: Boolean,
+)
+
+object TagAlbums {
+    private val lock = Any()
+    private val io = Executors.newSingleThreadExecutor()
+
+    private fun file(ctx: Context) = File(ctx.filesDir, "tag_albums.json")
+
+    fun blank(key: String) = TagAlbumEdit(key, null, null, "", null, emptyList(), emptyList(), emptyList(), 0L)
+
+    /** Безопасное для имени файла обозначение альбома (для файла обложки). */
+    fun coverId(key: String): String = "tag" + Integer.toHexString(key.hashCode())
+
+    private fun strings(a: JSONArray?): List<String> =
+        if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
+
+    fun load(ctx: Context): List<TagAlbumEdit> = synchronized(lock) {
+        runCatching {
+            val f = file(ctx)
+            if (!f.isFile) return@runCatching emptyList<TagAlbumEdit>()
+            val arr = JSONArray(f.readText())
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                TagAlbumEdit(
+                    key = o.getString("key"),
+                    title = o.optString("title").takeIf { it.isNotEmpty() },
+                    subtitle = o.optString("subtitle").takeIf { it.isNotEmpty() },
+                    description = o.optString("description"),
+                    cover = o.optString("cover").takeIf { it.isNotEmpty() },
+                    added = strings(o.optJSONArray("added")),
+                    removed = strings(o.optJSONArray("removed")),
+                    order = strings(o.optJSONArray("order")),
+                    rev = o.optLong("rev", 0L),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun write(ctx: Context, list: List<TagAlbumEdit>) {
+        val arr = JSONArray()
+        for (e in list) {
+            arr.put(
+                JSONObject()
+                    .put("key", e.key)
+                    .put("title", e.title ?: "")
+                    .put("subtitle", e.subtitle ?: "")
+                    .put("description", e.description)
+                    .put("cover", e.cover ?: "")
+                    .put("added", JSONArray(e.added))
+                    .put("removed", JSONArray(e.removed))
+                    .put("order", JSONArray(e.order))
+                    .put("rev", e.rev),
+            )
+        }
+        val tmp = File(ctx.filesDir, "tag_albums.json.tmp")
+        tmp.writeText(arr.toString())
+        tmp.renameTo(file(ctx))
+    }
+
+    fun save(ctx: Context, list: List<TagAlbumEdit>) {
+        io.execute { synchronized(lock) { runCatching { write(ctx, list) } } }
+    }
+
+    /** Файл переименован или перемещён — обновляем ссылки в правках. */
+    fun remap(ctx: Context, oldPath: String, newPath: String) {
+        io.execute {
+            synchronized(lock) {
+                runCatching {
+                    fun fix(p: String) = if (p == oldPath || p.startsWith("$oldPath/")) newPath + p.removePrefix(oldPath) else p
+                    val list = load(ctx)
+                    var changed = false
+                    val out = list.map { e ->
+                        val all = e.added + e.removed + e.order
+                        if (all.none { fix(it) != it }) return@map e
+                        changed = true
+                        e.copy(added = e.added.map(::fix), removed = e.removed.map(::fix), order = e.order.map(::fix), rev = System.currentTimeMillis())
+                    }
+                    if (changed) write(ctx, out)
+                }
+            }
+        }
+    }
+
+    private fun defaultSubtitle(list: List<Song>): String {
+        val artists = list.map { it.artist }.filter { it.isNotEmpty() }.distinct()
+        return if (artists.size == 1) artists[0] else "Разные исполнители"
+    }
+
+    /** Альбомы из тегов с применёнными правками, по алфавиту. */
+    fun build(songs: List<Song>, edits: List<TagAlbumEdit>): List<TagAlbum> {
+        val byPath = songs.associateBy { it.path }
+        val byKey = edits.associateBy { it.key }
+        return MusicLibrary.tagAlbums(songs).map { (name, base) ->
+            val e = byKey[name]
+            if (e == null) {
+                TagAlbum(name, name, defaultSubtitle(base), "", null, base, 0L, false)
+            } else {
+                val removed = e.removed.toSet()
+                val kept = base.filter { it.path !in removed }
+                val have = HashSet<String>()
+                kept.forEach { have.add(it.path) }
+                val extra = e.added.mapNotNull { byPath[it] }.filter { it.path !in removed && have.add(it.path) }
+                val all = kept + extra
+                val ordered = if (e.order.isEmpty()) all else {
+                    val pos = HashMap<String, Int>()
+                    e.order.forEachIndexed { i, p -> pos[p] = i }
+                    all.sortedBy { pos[it.path] ?: Int.MAX_VALUE }
+                }
+                TagAlbum(name, e.title ?: name, e.subtitle ?: defaultSubtitle(all), e.description, e.cover, ordered, e.rev, true)
+            }
+        }.sortedBy { it.title.lowercase() }
+    }
 }
