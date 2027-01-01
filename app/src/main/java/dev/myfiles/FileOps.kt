@@ -168,15 +168,6 @@ object FileOps {
         return target
     }
 
-    /** Переместить ровно в [target] (имя уже подобрано вызывающим). */
-    fun moveTo(src: File, target: File) {
-        if (Root.use(src) || Root.use(target)) { Root.move(src, target); return }
-        target.parentFile?.mkdirs()
-        if (src.renameTo(target)) return
-        copyInto(src, target)
-        if (!src.deleteRecursively()) throw IOException("Скопировано, но не удалось удалить «${src.name}»")
-    }
-
     fun delete(f: File) {
         if (Root.use(f)) { Root.delete(f); return }
         if (!f.deleteRecursively()) throw IOException("Не удалось удалить «${f.name}»")

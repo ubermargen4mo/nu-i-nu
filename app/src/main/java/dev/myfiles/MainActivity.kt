@@ -52,7 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -65,7 +70,7 @@ class MainActivity : ComponentActivity() {
     /** Вернуть выбранные файлы приложению, которое запросило выбор. */
     fun finishPick(files: List<java.io.File>) {
         if (files.isEmpty()) return
-        setResult(RESULT_OK, PickRequest.resultIntent(this, files))
+        setResult(RESULT_OK, PickRequest.resultIntent(this, files, vm.pick?.persistable == true))
         finish()
     }
 
@@ -111,40 +116,64 @@ fun ExplorerApp() {
 
     if (granted) {
         val vm: ExplorerViewModel = viewModel()
-        LaunchedEffect(Unit) { Albums.attach(context.applicationContext) }
+        LaunchedEffect(Unit) {
+            Albums.attach(context.applicationContext)
+            vm.releaseOldTrash()
+        }
         BackHandler(enabled = vm.route != Route.Home || vm.selected.isNotEmpty()) { vm.back() }
         var miniShown by remember { mutableStateOf(false) }
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
-        val dock = !wide && vm.route == Route.Home      // телефон: мини-плеер и пилюля одним блоком
+        val dock = !wide && vm.route == Route.Home      // телефон: панель вкладок плавает поверх страницы
         val sidebar = wide && vm.sidebarOpen            // планшет: боковое меню на всех экранах
         LaunchedEffect(sidebar) { if (sidebar) miniShown = false }
+        // выбор нескольких файлов для другого приложения: панель видна на всех экранах, пока что-то отмечено
+        val picking = vm.pick?.multiple == true && vm.selected.isNotEmpty()
         Row(Modifier.fillMaxSize()) {
             AnimatedVisibility(visible = sidebar, enter = expandHorizontally(spring(0.9f, 400f)), exit = shrinkHorizontally(tween(200))) {
                 SideMenu(vm) { MiniPlayerHost(Modifier, MiniStyle.CARD) }
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize()) {
-                    Box(
-                        Modifier.weight(1f).fillMaxWidth()
-                            .then(if (miniShown || dock) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
-                    ) {
-                        when (val r = vm.route) {
-                            Route.Home -> HomeScreen(vm, wide)
-                            Route.Files -> ExplorerScreen(vm)
-                            Route.Apps -> AppsScreen(vm)
-                            Route.Clean -> CleanScreen(vm)
-                            is Route.Library ->
-                                if (r.kind == LibKind.AUDIO && !r.folders) MusicScreen(vm) else LibraryScreen(vm, r.kind)
-                        }
+                val density = LocalDensity.current
+                var bottomH by remember { mutableStateOf(0.dp) }
+                Box(
+                    Modifier.fillMaxSize()
+                        // на главной телефона страница уходит под панель, на остальных экранах заканчивается над ней
+                        .then(if (dock) Modifier else Modifier.padding(bottom = bottomH))
+                        // на телефоне отступ под системную навигацию уже даёт нижний блок
+                        .then(if (miniShown || !wide || picking) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+                ) {
+                    when (val r = vm.route) {
+                        Route.Home -> HomeScreen(vm, wide, bottomPad = if (dock) bottomH else 0.dp)
+                        Route.Files -> ExplorerScreen(vm)
+                        Route.Apps -> AppsScreen(vm)
+                        Route.Clean -> CleanScreen(vm)
+                        is Route.Library ->
+                            if (r.kind == LibKind.AUDIO && !r.folders && vm.pick == null) MusicScreen(vm) else LibraryScreen(vm, r.kind)
+                    }
+                }
+                val page = MaterialTheme.colorScheme.background
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .onSizeChanged { bottomH = with(density) { it.height.toDp() } }
+                        .then(
+                            if (dock) Modifier.background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to page.copy(alpha = 0.9f), 1f to page))
+                            else Modifier
+                        ),
+                ) {
+                    if (picking) {
+                        PickBar(
+                            vm,
+                            Modifier.then(if (wide && !miniShown) Modifier.navigationBarsPadding() else Modifier),
+                        ) { (context as? MainActivity)?.finishPick(vm.selectedFiles()) }
                     }
                     if (!wide) {
-                        // у мини-плеера скруглены верхние углы, у пилюли нижние; блоки разделены узким зазором
                         Column(
                             Modifier.fillMaxWidth().navigationBarsPadding()
-                                .then(if (dock) Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp) else Modifier),
+                                .then(if (dock) Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp) else Modifier),
                         ) {
-                            MiniPlayerHost(Modifier, if (dock) MiniStyle.ATTACHED else MiniStyle.BAR, onShown = { miniShown = it })
-                            if (dock) HomeNavPill(vm, joined = miniShown)
+                            MiniPlayerHost(Modifier, if (dock) MiniStyle.FLOATING else MiniStyle.BAR, onShown = { miniShown = it })
+                            // при выделении «Недавних» место вкладок занимает панель действий
+                            if (dock && (vm.pick != null || vm.selected.isEmpty())) HomeTabBar(vm, Modifier.padding(top = if (miniShown) 8.dp else 0.dp))
                         }
                     } else if (!sidebar) {
                         MiniPlayerHost(Modifier.navigationBarsPadding(), MiniStyle.BAR, onShown = { miniShown = it })

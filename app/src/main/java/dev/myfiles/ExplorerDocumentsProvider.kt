@@ -92,7 +92,6 @@ class ExplorerDocumentsProvider : DocumentsProvider() {
         val c = MatrixCursor(projection ?: docColumns)
         val dir = fileOf(parentDocumentId)
         dir.listFiles()
-            ?.filter { !it.name.startsWith(".trash_") }
             ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
             ?.forEach { addDoc(c, it) }
         return c

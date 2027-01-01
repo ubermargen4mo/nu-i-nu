@@ -85,7 +85,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Главный экран и разделы ----------
 
     var route by mutableStateOf<Route>(Route.Home); private set
-    /** Вкладка главного экрана (0 — локально, 1 — библиотека): возвращаемся туда же, откуда ушли. */
+    /** Вкладка главного экрана (0 — обзор, 1 — недавние, 2 — память): возвращаемся туда же, откуда ушли. */
     var homeTab by mutableIntStateOf(0)
     /** Положение страницы главной с долей свайпа (для плавной подсветки в нижней пилюле и боковом меню). */
     var homePos by mutableFloatStateOf(0f)
@@ -99,7 +99,14 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("sidebar", sidebarOpen).apply()
     }
 
-    /** Открыть вкладку главной (Главная / Библиотека / Файлы) с любого экрана. */
+    /** Свёрнутые секции «Обзора» (запоминаются). */
+    var collapsed by mutableStateOf<Set<String>>(prefs.getStringSet("collapsed", emptySet()).orEmpty().toSet()); private set
+    fun toggleSection(key: String) {
+        collapsed = if (key in collapsed) collapsed - key else collapsed + key
+        prefs.edit().putStringSet("collapsed", collapsed).apply()
+    }
+
+    /** Открыть вкладку главной (Обзор / Недавние / Память) с любого экрана. */
     fun openHomeTab(i: Int) {
         if (route == Route.Home) {
             homeGoto = i
@@ -119,14 +126,10 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     private var virtualLoader: ((Boolean, SortBy, Boolean) -> List<FileItem>)? = null
     private var returnTo: Route = Route.Home
 
-    val trashDir: File = File(roots.first().file, ".trash_files")
-
     var usedBytes by mutableStateOf(0L); private set
     var totalBytes by mutableStateOf(0L); private set
-    var photoBytes by mutableStateOf(0L); private set
-    var audioBytes by mutableStateOf(0L); private set
-    var videoBytes by mutableStateOf(0L); private set
-    var trashBytes by mutableStateOf(0L); private set
+    /** Количество и размер файлов по разделам; пусто, пока считается. */
+    var media by mutableStateOf<Map<LibKind, Library.Stat>>(emptyMap()); private set
     var ramUsed by mutableStateOf(0L); private set
     var ramTotal by mutableStateOf(0L); private set
 
@@ -143,6 +146,8 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     val visibleItems: List<FileItem>
         get() {
+            // на «Обзоре» видна только лента, поэтому «Выбрать всё» не должно захватывать файлы за её пределами
+            if (route == Route.Home) return if (homeTab == 1) recent else recentStrip
             val all = if (searchQuery.isNullOrBlank()) items else (searchResults ?: emptyList())
             val p = pick ?: return all
             return if (p.tree) all.filter { it.isDir } else all.filter { it.isDir || p.accepts(it.file) }
@@ -155,11 +160,6 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     val atRoot: Boolean
         get() = virtualTitle != null || roots.any { it.file.path == dir.path } || dir.parentFile == null
 
-    private val inTrashTree: Boolean
-        get() = virtualTitle == null &&
-            (dir.path == trashDir.path || dir.path.startsWith(trashDir.path + File.separator))
-    val inTrash: Boolean get() = inTrashTree
-
     /** Корень для хлебных крошек: хранилище либо «Система» (/). */
     fun crumbRoot(): StorageRoot = roots.firstOrNull {
         dir.path == it.file.path || dir.path.startsWith(it.file.path + File.separator)
@@ -168,7 +168,6 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     val title: String
         get() = when {
             virtualTitle != null -> virtualTitle!!
-            dir.path == trashDir.path -> "Корзина"
             dir.path == "/" -> "Система"
             atRoot -> currentRoot().name
             else -> dir.name
@@ -176,7 +175,43 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     val isBookmarked: Boolean get() = dir.path in bookmarks
 
-    fun selectedFiles(): List<File> = visibleItems.filter { it.path in selected }.map { it.file }
+    /** При выборе для другого приложения отмеченное копится по разным папкам, поэтому берём всё, а не только видимое. */
+    fun selectedFiles(): List<File> =
+        if (pick != null) selected.map { File(it) }.filter { it.isFile }
+        else visibleItems.filter { it.path in selected }.map { it.file }
+
+    /** Сброс выделения при переходе на другой экран; при выборе для другого приложения отмеченное сохраняется. */
+    private fun dropSelection() {
+        if (pick == null) selected = emptySet()
+    }
+
+    /** Недавние файлы на главном экране. */
+    var recent by mutableStateOf<List<FileItem>>(emptyList()); private set
+    /** Начало списка недавних — лента на «Обзоре». */
+    val recentStrip: List<FileItem> get() = recent.take(12)
+    private var recentJob: Job? = null
+
+    fun loadRecent() {
+        val p = pick
+        if (p?.tree == true) return
+        val ctx = getApplication<Application>()
+        recentJob?.cancel()
+        recentJob = viewModelScope.launch {
+            recent = withContext(Dispatchers.IO) {
+                runCatching {
+                    Library.recent(ctx, limit = if (p == null) 120 else 300)
+                        .filter { !it.isDir && (p == null || p.accepts(it.file)) }
+                        .take(120)
+                }.getOrDefault(emptyList())
+            }
+            // файл мог исчезнуть, пока приложение было свёрнуто: не держим его в счётчике
+            if (pick == null && route == Route.Home) selected = selected.intersect(recent.mapTo(HashSet()) { it.path })
+        }
+    }
+
+    /** На экране подборка файлов из разных папок, а не содержимое одной папки. */
+    val inCollection: Boolean
+        get() = route == Route.Home || (virtualTitle != null && virtualKind == null)
 
     // ---------- Навигация ----------
 
@@ -191,7 +226,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
             if (target.path != sc.path && !target.path.startsWith(sc.path + File.separator)) shortcutRoot = null
         }
         closeSearch()
-        selected = emptySet()
+        dropSelection()
         virtualLoader = null
         virtualTitle = null
         route = Route.Files
@@ -216,7 +251,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openVirtual(title: String, back: Route, loader: (Boolean, SortBy, Boolean) -> List<FileItem>) {
         closeSearch()
-        selected = emptySet()
+        dropSelection()
         virtualTitle = title
         virtualLoader = loader
         virtualKind = (back as? Route.Library)?.kind
@@ -226,51 +261,43 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun openTrash() {
-        trashDir.mkdirs()
-        runCatching { File(trashDir, ".nomedia").createNewFile() }
-        navigate(trashDir)
-    }
-
     fun goHome() {
         shortcutRoot = null
         closeSearch()
-        selected = emptySet()
+        dropSelection()
         virtualTitle = null
         virtualLoader = null
         route = Route.Home
     }
 
-    fun openApps() { route = Route.Apps }
-    fun openClean() { route = Route.Clean }
-    fun openLibrary(kind: LibKind) { route = Route.Library(kind) }
+    fun openApps() { dropSelection(); route = Route.Apps }
+    fun openClean() { dropSelection(); route = Route.Clean }
+    fun openLibrary(kind: LibKind) { dropSelection(); route = Route.Library(kind) }
 
     /** Старая сетка папок раздела (для музыки — из кнопки «Папки»). */
     fun openLibraryFolders(kind: LibKind) { route = Route.Library(kind, folders = true) }
 
     fun openLibraryFolder(kind: LibKind, folder: File) {
+        if (pick?.tree == true) { navigate(folder); return } // выбирают папку, а не файлы в ней
         dir = folder
         openVirtual(folder.name.ifEmpty { kind.label }, Route.Library(kind, folders = kind == LibKind.AUDIO)) { hidden, sort, asc ->
             FileOps.listKind(folder, kind, hidden, sort, asc)
         }
     }
 
-    fun openRecent() {
+    /** [back] — куда вернёт «назад»: на экран «Очистка» или на вкладку «Память». */
+    fun openLarge(back: Route = Route.Clean) {
         val ctx = getApplication<Application>()
-        openVirtual("Новые файлы", Route.Home) { _, _, _ -> Library.recent(ctx) }
-    }
-
-    fun openLarge() {
-        val ctx = getApplication<Application>()
-        openVirtual("Крупные файлы", Route.Clean) { _, _, _ -> Library.large(ctx) }
+        openVirtual("Крупные файлы", back) { _, _, _ -> Library.large(ctx) }
     }
 
     /** Кнопка «назад»: выделение → поиск → вверх по папкам → главный экран. */
     fun back() {
         when {
-            selected.isNotEmpty() -> clearSelection()
+            // при выборе для другого приложения «назад» ходит по папкам, не теряя отмеченное
+            selected.isNotEmpty() && (pick == null || route == Route.Home) -> clearSelection()
             searchQuery != null -> closeSearch()
-            route.let { it is Route.Library && it.folders } -> route = Route.Library((route as Route.Library).kind)
+            pick == null && route.let { it is Route.Library && it.folders } -> route = Route.Library((route as Route.Library).kind)
             route != Route.Files -> goHome()
             virtualTitle != null -> {
                 val r = returnTo
@@ -278,7 +305,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
                 virtualLoader = null
                 route = r
             }
-            dir.path == trashDir.path || atRoot || dir.path == shortcutRoot?.path -> goHome()
+            atRoot || dir.path == shortcutRoot?.path -> goHome()
             else -> goUp()
         }
     }
@@ -289,15 +316,12 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
             val st = Library.storageStats(ctx, roots.first().file)
             usedBytes = st.first
             totalBytes = st.second
-            photoBytes = Library.mediaSize(ctx, android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE)
-            audioBytes = Library.mediaSize(ctx, android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO)
-            videoBytes = Library.mediaSize(ctx, android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO)
+            media = LibKind.entries.associateWith { Library.stat(ctx, it) }
             val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
             val mi = android.app.ActivityManager.MemoryInfo()
             am.getMemoryInfo(mi)
             ramTotal = mi.totalMem
             ramUsed = mi.totalMem - mi.availMem
-            trashBytes = trashDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         }
     }
 
@@ -307,24 +331,25 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() {
+        if (route == Route.Home) { loading = false; loadRecent(); return }
         listJob?.cancel()
         val d = dir
         val hidden = showHidden
         val sort = sortBy
         val asc = ascending
         val loader = virtualLoader
-        val trash = d.path == trashDir.path
         listJob = viewModelScope.launch {
             loading = true
             val result = withContext(Dispatchers.IO) {
                 when {
                     loader != null -> loader(hidden, sort, asc)
-                    trash -> FileOps.list(d, true, sort, asc).filter { it.name != ".nomedia" }
                     else -> FileOps.list(d, hidden, sort, asc)
                 }
             }
             items = result
             loading = false
+            // файлы могли исчезнуть (удалены в другом приложении): убираем их из счётчика выделения
+            if (pick == null && searchQuery == null && route == Route.Files) selected = selected.intersect(result.mapTo(HashSet()) { it.path })
         }
     }
 
@@ -335,7 +360,8 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectAll() {
-        selected = visibleItems.mapTo(LinkedHashSet()) { it.path }
+        if (pick != null) selected = selected + visibleItems.filter { !it.isDir }.map { it.path }
+        else selected = visibleItems.mapTo(LinkedHashSet()) { it.path }
     }
 
     fun clearSelection() {
@@ -363,15 +389,19 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         if (cut) Clip.clear()
         runOp {
             var ok = 0
+            val changed = mutableListOf<File>()
             val errors = mutableListOf<String>()
             for (f in files) {
                 try {
-                    if (cut) PlayerBridge.pathChanged(f, FileOps.move(f, target)) else FileOps.copy(f, target)
+                    val out = if (cut) FileOps.move(f, target) else FileOps.copy(f, target)
+                    if (cut) { PlayerBridge.pathChanged(f, out); changed += f }
+                    changed += out
                     ok++
                 } catch (e: Exception) {
                     errors += e.message ?: f.name
                 }
             }
+            scan(changed)
             if (errors.isEmpty() && cut) after?.invoke(emptySet())
             if (errors.isEmpty()) "Готово: $ok" else "Готово: $ok, ошибок: ${errors.size}. ${errors.first()}"
         }
@@ -379,81 +409,61 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Изменение файлов ----------
 
-    fun deleteSelected(permanent: Boolean = true) {
+    /** Удаление сразу и насовсем: корзины в приложении нет. */
+    fun deleteSelected() {
         val files = selectedFiles()
         selected = emptySet()
-        val toTrash = !permanent && !inTrashTree
         runOp {
             var ok = 0
             val errors = mutableListOf<String>()
-            val index = if (toTrash) readTrash() else null
             for (f in files) {
                 try {
-                    if (toTrash) {
-                        trashDir.mkdirs()
-                        runCatching { File(trashDir, ".nomedia").createNewFile() }
-                        val target = FileOps.uniqueTarget(trashDir, f.name)
-                        FileOps.moveTo(f, target)
-                        index!![target.path] = f.path
-                    } else {
-                        FileOps.delete(f)
-                    }
+                    FileOps.delete(f)
                     ok++
                 } catch (e: Exception) {
                     errors += e.message ?: f.name
                 }
             }
-            if (index != null) writeTrash(index)
-            val what = if (toTrash) "В корзину" else "Удалено"
-            if (errors.isEmpty()) "$what: $ok" else "$what: $ok, ошибок: ${errors.size}. ${errors.first()}"
+            scan(files)
+            if (errors.isEmpty()) "Удалено: $ok" else "Удалено: $ok, ошибок: ${errors.size}. ${errors.first()}"
         }
     }
 
-    private fun readTrash(): MutableMap<String, String> =
-        (prefs.getStringSet("trash", emptySet()) ?: emptySet()).mapNotNull { e ->
-            e.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] }
-        }.toMap().toMutableMap()
-
-    private fun writeTrash(m: Map<String, String>) {
-        prefs.edit().putStringSet("trash", m.map { "${it.key}\t${it.value}" }.toSet()).apply()
-    }
-
-    fun restoreSelected() {
-        val files = selectedFiles()
-        selected = emptySet()
-        runOp {
-            val index = readTrash()
-            var ok = 0
-            for (f in files) {
-                val orig = index[f.path]?.let { File(it) }
-                val folder = orig?.parentFile ?: roots.first().file
-                folder.mkdirs()
-                val target = FileOps.uniqueTarget(folder, orig?.name ?: f.name)
-                FileOps.moveTo(f, target)
-                index.remove(f.path)
-                ok++
+    /**
+     * Корзина убрана. Если от прошлой версии в скрытой папке остались файлы, они не должны молча занимать место:
+     * переносим их в обычную папку «Из корзины», а дальше решает владелец.
+     */
+    fun releaseOldTrash() {
+        viewModelScope.launch {
+            val moved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val root = roots.first().file
+                    val old = File(root, ".trash_files")
+                    if (!old.isDirectory) return@runCatching null
+                    if (old.listFiles().orEmpty().none { it.name != ".nomedia" }) {
+                        old.deleteRecursively()
+                        null
+                    } else {
+                        val target = FileOps.uniqueTarget(root, "Из корзины")
+                        target.takeIf { old.renameTo(it) }
+                    }
+                }.getOrNull()
             }
-            writeTrash(index)
-            "Восстановлено: $ok"
-        }
-    }
-
-    fun emptyTrash() {
-        runOp {
-            trashDir.listFiles()?.filter { it.name != ".nomedia" }?.forEach { it.deleteRecursively() }
-            writeTrash(emptyMap())
-            "Корзина очищена"
+            if (moved != null) message = "Корзины больше нет, её файлы лежат в папке «${moved.name}»"
         }
     }
 
     fun compressSelected(name: String, password: String?) {
         val files = selectedFiles()
-        val target = dir
+        if (files.isEmpty()) return
+        // в подборках («Недавние», «Крупные файлы») своей папки нет: архив кладём рядом с первым файлом
+        val target = if (inCollection) files.first().parentFile ?: dir else dir
         selected = emptySet()
         runOp {
             val fileName = if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
             val out = FileOps.uniqueTarget(target, fileName)
             Archives.compress(files, out, password)
+            scan(listOf(out))
             "Создан архив: ${out.name}"
         }
     }
@@ -463,6 +473,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         runOp {
             val renamed = FileOps.rename(item.file, newName)
             PlayerBridge.pathChanged(item.file, renamed)
+            scan(listOf(item.file, renamed))
             "Переименовано"
         }
     }
@@ -472,6 +483,14 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
         runOp {
             FileOps.makeFolder(parent, name)
             "Папка создана"
+        }
+    }
+
+    /** Сообщаем системному индексу об изменениях, чтобы файлы не пропадали из «Недавних» и библиотеки. */
+    private fun scan(files: List<File>) {
+        val paths = files.filter { !Root.use(it) }.map { it.path }
+        if (paths.isNotEmpty()) {
+            runCatching { android.media.MediaScannerConnection.scanFile(getApplication(), paths.toTypedArray(), null, null) }
         }
     }
 
@@ -494,7 +513,7 @@ class ExplorerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startSearch() {
         if (virtualTitle != null) return
-        selected = emptySet()
+        dropSelection()
         searchQuery = ""
     }
 

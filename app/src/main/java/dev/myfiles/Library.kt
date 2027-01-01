@@ -41,27 +41,38 @@ object Library {
         }.getOrDefault(0L to 0L)
     }
 
-    /** Суммарный размер файлов одного типа медиа (по индексу MediaStore). */
-    fun mediaSize(ctx: Context, mediaType: Int): Long = runCatching {
-        var sum = 0L
-        ctx.contentResolver.query(
-            filesUri, arrayOf(SIZE), "$MEDIA_TYPE=?", arrayOf(mediaType.toString()), null,
-        )?.use { c ->
-            while (c.moveToNext()) sum += c.getLong(0)
-        }
-        sum
-    }.getOrDefault(0L)
+    /** Сколько файлов раздела и сколько они занимают (скрытые не считаются — их нет и в самом разделе). */
+    data class Stat(val count: Int, val bytes: Long)
 
-    private fun kindFiles(ctx: Context, kind: LibKind): List<Pair<File, Long>> {
-        val (selection, args) = when (kind) {
-            LibKind.PHOTO -> "$MEDIA_TYPE=?" to arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString())
-            LibKind.AUDIO -> "$MEDIA_TYPE=?" to arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO.toString())
-            LibKind.VIDEO -> "$MEDIA_TYPE=?" to arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString())
-            LibKind.DOCS -> {
-                val exts = LibKind.docExts.toList()
-                exts.joinToString(" OR ") { "$DATA LIKE ?" } to exts.map { "%.$it" }.toTypedArray()
+    fun stat(ctx: Context, kind: LibKind): Stat {
+        val (selection, args) = filterFor(kind)
+        var count = 0
+        var bytes = 0L
+        runCatching {
+            ctx.contentResolver.query(filesUri, arrayOf(DATA, SIZE), selection, args, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val path = c.getString(0) ?: continue
+                    if (isHidden(path)) continue
+                    count++
+                    bytes += c.getLong(1)
+                }
             }
         }
+        return Stat(count, bytes)
+    }
+
+    private fun filterFor(kind: LibKind): Pair<String, Array<String>> = when (kind) {
+        LibKind.PHOTO -> "$MEDIA_TYPE=?" to arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString())
+        LibKind.AUDIO -> "$MEDIA_TYPE=?" to arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO.toString())
+        LibKind.VIDEO -> "$MEDIA_TYPE=?" to arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString())
+        LibKind.DOCS -> {
+            val exts = LibKind.docExts.toList()
+            exts.joinToString(" OR ") { "$DATA LIKE ?" } to exts.map { "%.$it" }.toTypedArray()
+        }
+    }
+
+    private fun kindFiles(ctx: Context, kind: LibKind): List<Pair<File, Long>> {
+        val (selection, args) = filterFor(kind)
         val out = ArrayList<Pair<File, Long>>()
         runCatching {
             ctx.contentResolver.query(filesUri, arrayOf(DATA, MODIFIED), selection, args, null)?.use { c ->

@@ -1,5 +1,7 @@
 package dev.myfiles
 
+import android.content.Context
+import android.widget.Toast
 import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -30,12 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.runtime.produceState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -89,6 +89,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -147,11 +148,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.io.File
 
-private sealed interface Dlg {
+internal sealed interface Dlg {
     data object NewFolder : Dlg
     data class Rename(val item: FileItem) : Dlg
     data object Delete : Dlg
-    data object EmptyTrash : Dlg
     data object Sort : Dlg
     data object Settings : Dlg
     data class Properties(val file: File) : Dlg
@@ -186,27 +186,8 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
     val searching = vm.searchQuery != null
 
     val pick = vm.pick
-    val onItemClick: (FileItem) -> Unit = { item ->
-        when {
-            pick != null && item.isDir -> vm.navigate(item.file)
-            pick != null && pick.tree -> Unit
-            pick != null && pick.multiple -> vm.toggleSelect(item.path)
-            pick != null -> (context as? MainActivity)?.finishPick(listOf(item.file))
-            selecting -> vm.toggleSelect(item.path)
-            item.isDir -> vm.navigate(item.file)
-            item.kind == Kind.APK -> dialog = Dlg.Apk(item.file)
-            !Root.use(item.file) && !Viewers.hasInternalFile(context, item.file) && OpenWith.saved(context, item.file) == null ->
-                dialog = Dlg.OpenWith(item.file)
-            else -> Viewers.open(context, item.file, vm.sortBy, vm.ascending, vm.showHidden)
-        }
-    }
-    val onItemLong: (FileItem) -> Unit = { item ->
-        when {
-            pick == null -> vm.toggleSelect(item.path)
-            pick.multiple && !item.isDir -> vm.toggleSelect(item.path)
-            else -> Unit
-        }
-    }
+    val onItemClick: (FileItem) -> Unit = { item -> openOrToggle(context, vm, item) { dialog = it } }
+    val onItemLong: (FileItem) -> Unit = { item -> longPress(vm, item) }
 
     run {
         Scaffold(
@@ -214,11 +195,11 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 when {
-                    selecting -> SelectionBar(vm)
+                    // при выборе для другого приложения нужны обычная шапка и «назад»: счётчик — в нижней панели
+                    selecting && pick == null -> SelectionBar(vm)
                     searching -> SearchBar(vm)
                     else -> NormalBar(
                         vm,
-                        onEmptyTrash = { dialog = Dlg.EmptyTrash },
                         onNewFolder = { dialog = Dlg.NewFolder },
                         onSort = { dialog = Dlg.Sort },
                         onSettings = { dialog = Dlg.Settings },
@@ -237,45 +218,12 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                             )
                         }
                     }
-                } else if (pick != null) {
-                    if (selecting) {
-                        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), contentAlignment = Alignment.Center) {
-                            ExtendedFloatingActionButton(
-                                text = { Text("Выбрать (${vm.selected.size})") },
-                                icon = { Icon(Icons.Rounded.Check, contentDescription = null) },
-                                onClick = { (context as? MainActivity)?.finishPick(vm.selectedFiles().filter { it.isFile }) },
-                                shape = RoundedCornerShape(20.dp),
-                            )
-                        }
-                    }
-                } else if (selecting) {
-                    SelectionToolbar(
-                        vm,
-                        onRename = {
-                            vm.visibleItems.firstOrNull { it.path in vm.selected }?.let { dialog = Dlg.Rename(it) }
-                        },
-                        onDelete = { dialog = Dlg.Delete },
-                        onShare = { FileOps.shareFiles(context, vm.selectedFiles().filter { it.isFile }) },
-                        onCompress = {
-                            val sel = vm.selectedFiles()
-                            val initial = if (sel.size == 1) sel[0].nameWithoutExtension.ifEmpty { sel[0].name }
-                            else vm.dir.name.ifEmpty { "archive" }
-                            dialog = Dlg.Compress(initial)
-                        },
-                        onProperties = {
-                            vm.selectedFiles().firstOrNull()?.let { dialog = Dlg.Properties(it) }
-                        },
-                        onOpenWith = {
-                            vm.selectedFiles().firstOrNull()?.takeIf { it.isFile }?.let { f -> vm.clearSelection(); dialog = Dlg.OpenWith(f) }
-                        },
-                        onBrowse = vm.selectedFiles().singleOrNull()
-                            ?.takeIf { it.isFile && Kind.fromName(it.name) == Kind.ARCHIVE }
-                            ?.let { f -> { vm.clearSelection(); Viewers.open(context, f, vm.sortBy, vm.ascending, vm.showHidden, browseArchive = true) } },
-                    )
+                } else if (selecting && pick == null) {
+                    SelectionActions(vm) { dialog = it }
                 }
             },
             floatingActionButton = {
-                if (vm.clipboard.isNotEmpty() && !selecting) {
+                if (vm.clipboard.isNotEmpty() && !selecting && pick == null && !vm.inCollection) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SmallFloatingActionButton(onClick = { vm.clearClipboard() }, shape = RoundedCornerShape(16.dp)) {
                             Icon(Icons.Rounded.Close, contentDescription = "Отмена")
@@ -293,13 +241,13 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
             Column(Modifier.padding(padding).fillMaxSize()) {
                 if (pick != null) {
                     Text(
-                        if (pick.tree) "Откройте нужную папку и нажмите «Выбрать эту папку»" else if (pick.multiple) "Выберите файлы: нажмите и отметьте нужные" else "Выберите файл",
+                        if (pick.tree) "Откройте нужную папку и нажмите «Выбрать эту папку»" else if (pick.multiple) "Отметьте нужные файлы, можно в разных папках" else "Выберите файл",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 2.dp),
                     )
                 }
-                if (!searching && vm.virtualTitle == null && vm.dir.path != vm.trashDir.path) Breadcrumb(vm)
+                if (!searching && vm.virtualTitle == null) Breadcrumb(vm)
 
                 val list = vm.visibleItems
                 var pulling by remember { mutableStateOf(false) }
@@ -337,6 +285,7 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
                                     item = item,
                                     selected = item.path in vm.selected,
                                     showParent = searching || vm.virtualTitle != null,
+                                    checkable = pick == null || (pick.multiple && !item.isDir),
                                     onClick = { onItemClick(item) },
                                     onLongClick = { onItemLong(item) },
                                 )
@@ -366,51 +315,134 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
         )
     }
 
+    FileDialogs(vm, dialog) { dialog = it }
+}
+
+// ======================= Общее для папок и «Недавних» на главной =======================
+
+/** Нажатие на файл или папку: выбор для другого приложения, отметка в режиме выделения или открытие. */
+internal fun openOrToggle(context: Context, vm: ExplorerViewModel, item: FileItem, show: (Dlg?) -> Unit) {
+    val pick = vm.pick
+    // у подборки на главной сортировки нет: для листания соседних файлов берём «сначала новые»
+    val home = vm.route == Route.Home
+    val sort = if (home) SortBy.DATE else vm.sortBy
+    val asc = if (home) false else vm.ascending
+    when {
+        pick != null && item.isDir -> vm.navigate(item.file)
+        pick != null && pick.tree -> Unit
+        pick != null && pick.multiple -> vm.toggleSelect(item.path)
+        pick != null -> (context as? MainActivity)?.finishPick(listOf(item.file))
+        vm.selected.isNotEmpty() -> vm.toggleSelect(item.path)
+        item.isDir -> vm.navigate(item.file)
+        item.kind == Kind.APK -> show(Dlg.Apk(item.file))
+        !Root.use(item.file) && !Viewers.hasInternalFile(context, item.file) && OpenWith.saved(context, item.file) == null ->
+            show(Dlg.OpenWith(item.file))
+        else -> Viewers.open(context, item.file, sort, asc, vm.showHidden)
+    }
+}
+
+/** Долгое нажатие: начать или продолжить выделение. */
+internal fun longPress(vm: ExplorerViewModel, item: FileItem) {
+    val pick = vm.pick
+    if (pick == null || (pick.multiple && !item.isDir)) vm.toggleSelect(item.path)
+}
+
+/** Панель действий над выделенными файлами. */
+@Composable
+internal fun SelectionActions(vm: ExplorerViewModel, show: (Dlg?) -> Unit) {
+    val context = LocalContext.current
+    SelectionToolbar(
+        vm,
+        onRename = {
+            vm.visibleItems.firstOrNull { it.path in vm.selected }?.let { show(Dlg.Rename(it)) }
+        },
+        onDelete = { show(Dlg.Delete) },
+        onShare = {
+            val files = vm.selectedFiles().filter { it.isFile }
+            if (files.isEmpty()) Toast.makeText(context, "Папками поделиться нельзя, выберите файлы", Toast.LENGTH_SHORT).show()
+            else FileOps.shareFiles(context, files)
+        },
+        onCompress = {
+            val sel = vm.selectedFiles()
+            val initial = if (sel.size == 1) sel[0].nameWithoutExtension.ifEmpty { sel[0].name }
+            else if (vm.inCollection) "archive"
+            else vm.dir.name.ifEmpty { "archive" }
+            show(Dlg.Compress(initial))
+        },
+        onProperties = {
+            vm.selectedFiles().firstOrNull()?.let { show(Dlg.Properties(it)) }
+        },
+        onOpenWith = {
+            vm.selectedFiles().firstOrNull()?.takeIf { it.isFile }?.let { f -> vm.clearSelection(); show(Dlg.OpenWith(f)) }
+        },
+        onBrowse = vm.selectedFiles().singleOrNull()
+            ?.takeIf { it.isFile && Kind.fromName(it.name) == Kind.ARCHIVE }
+            ?.let { f -> { vm.clearSelection(); Viewers.open(context, f, vm.sortBy, vm.ascending, vm.showHidden, browseArchive = true) } },
+    )
+}
+
+/** Нижняя панель выбора нескольких файлов для другого приложения: сбросить, отдать, отметить всё. */
+@Composable
+internal fun PickBar(vm: ExplorerViewModel, modifier: Modifier = Modifier, onDone: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { vm.clearSelection() }) { Icon(Icons.Rounded.Close, contentDescription = "Снять выделение") }
+        Button(onClick = onDone, modifier = Modifier.height(52.dp)) {
+            Icon(Icons.Rounded.Check, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Выбрать (${vm.selected.size})")
+        }
+        if (vm.route == Route.Files) {
+            IconButton(onClick = { vm.selectAll() }) { Icon(Icons.Rounded.SelectAll, contentDescription = "Выбрать всё") }
+        } else Spacer(Modifier.size(48.dp))
+    }
+}
+
+/** Диалоги действий над файлами. */
+@Composable
+internal fun FileDialogs(vm: ExplorerViewModel, dialog: Dlg?, show: (Dlg?) -> Unit) {
+    val context = LocalContext.current
     when (val d = dialog) {
         null -> Unit
         Dlg.NewFolder -> TextInputDialog(
             title = "Новая папка", initial = "", confirm = "Создать",
-            onDismiss = { dialog = null },
-            onConfirm = { vm.makeFolder(it); dialog = null },
+            onDismiss = { show(null) },
+            onConfirm = { vm.makeFolder(it); show(null) },
         )
         is Dlg.Rename -> TextInputDialog(
             title = "Переименовать", initial = d.item.name, confirm = "OK",
-            onDismiss = { dialog = null },
-            onConfirm = { vm.rename(d.item, it); dialog = null },
+            onDismiss = { show(null) },
+            onConfirm = { vm.rename(d.item, it); show(null) },
         )
         Dlg.Delete -> AlertDialog(
-            onDismissRequest = { dialog = null },
+            onDismissRequest = { show(null) },
             title = { Text("Удалить выбранное (${vm.selected.size})?") },
             text = { Text("Файлы будут удалены без возможности восстановления.") },
             confirmButton = {
-                TextButton(onClick = { vm.deleteSelected(permanent = true); dialog = null }) { Text("Удалить") }
+                TextButton(onClick = { vm.deleteSelected(); show(null) }) { Text("Удалить") }
             },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { show(null) }) { Text("Отмена") } },
         )
-        Dlg.EmptyTrash -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Очистить корзину?") },
-            text = { Text("Все файлы в корзине будут удалены без возможности восстановления.") },
-            confirmButton = { TextButton(onClick = { vm.emptyTrash(); dialog = null }) { Text("Очистить") } },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Отмена") } },
-        )
-        Dlg.Sort -> SortDialog(vm) { dialog = null }
-        Dlg.Settings -> SettingsDialog { dialog = null }
-        is Dlg.Properties -> PropertiesDialog(d.file) { dialog = null }
+        Dlg.Sort -> SortDialog(vm) { show(null) }
+        Dlg.Settings -> SettingsDialog { show(null) }
+        is Dlg.Properties -> PropertiesDialog(d.file) { show(null) }
         is Dlg.OpenWith -> {
             OpenWithDialog(
                 d.file,
                 builtIn = if (Viewers.hasInternalFile(context, d.file)) {
                     { Viewers.open(context, d.file, vm.sortBy, vm.ascending, vm.showHidden) }
                 } else null,
-                onDismiss = { dialog = null },
+                onDismiss = { show(null) },
             )
         }
-        is Dlg.Apk -> ApkDialog(d.file, onInstall = { FileOps.installApk(context, d.file); dialog = null }, onDismiss = { dialog = null })
+        is Dlg.Apk -> ApkDialog(d.file, onInstall = { FileOps.installApk(context, d.file); show(null) }, onDismiss = { show(null) })
         is Dlg.Compress -> CompressDialog(
             initialName = d.initialName,
-            onConfirm = { name, password -> vm.compressSelected(name, password); dialog = null },
-            onDismiss = { dialog = null },
+            onConfirm = { name, password -> vm.compressSelected(name, password); show(null) },
+            onDismiss = { show(null) },
         )
     }
 }
@@ -421,7 +453,6 @@ fun ExplorerScreen(vm: ExplorerViewModel) {
 @Composable
 private fun NormalBar(
     vm: ExplorerViewModel,
-    onEmptyTrash: () -> Unit,
     onNewFolder: () -> Unit,
     onSort: () -> Unit,
     onSettings: () -> Unit,
@@ -451,13 +482,7 @@ private fun NormalBar(
                     Icon(Icons.Rounded.MoreVert, contentDescription = "Ещё")
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (vm.inTrash) {
-                        DropdownMenuItem(
-                            text = { Text("Очистить корзину") },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteForever, null) },
-                            onClick = { menuOpen = false; onEmptyTrash() },
-                        )
-                    } else if (vm.virtualTitle == null) DropdownMenuItem(
+                    if (vm.virtualTitle == null) DropdownMenuItem(
                         text = { Text("Новая папка") },
                         leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                         onClick = { menuOpen = false; onNewFolder() },
@@ -475,7 +500,7 @@ private fun NormalBar(
                         leadingIcon = { Checkbox(checked = vm.showHidden, onCheckedChange = null) },
                         onClick = { vm.toggleHidden() },
                     )
-                    if (vm.virtualTitle == null && !vm.inTrash) DropdownMenuItem(
+                    if (vm.virtualTitle == null) DropdownMenuItem(
                         text = { Text(if (vm.isBookmarked) "Убрать из закладок" else "В закладки") },
                         leadingIcon = {
                             Icon(if (vm.isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder, null)
@@ -496,7 +521,7 @@ private fun NormalBar(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SelectionBar(vm: ExplorerViewModel) {
+internal fun SelectionBar(vm: ExplorerViewModel) {
     TopAppBar(
         title = { Text("Выбрано: ${vm.selected.size}") },
         navigationIcon = {
@@ -533,11 +558,6 @@ private fun SelectionToolbar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (vm.inTrash) {
-                ToolbarButton(Icons.Rounded.Restore, "Восстановить") { vm.restoreSelected() }
-                ToolbarButton(Icons.Rounded.DeleteForever, "Удалить навсегда", onClick = onDelete)
-                return@Row
-            }
             ToolbarButton(Icons.Rounded.ContentCopy, "Копировать") { vm.copySelected(cut = false) }
             ToolbarButton(Icons.Rounded.ContentCut, "Вырезать") { vm.copySelected(cut = true) }
             ToolbarButton(Icons.Rounded.Delete, "Удалить", onClick = onDelete)
@@ -841,6 +861,7 @@ private fun FileRow(
     item: FileItem,
     selected: Boolean,
     showParent: Boolean,
+    checkable: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -881,7 +902,7 @@ private fun FileRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Checkbox(checked = selected, onCheckedChange = { onLongClick() })
+        if (checkable) Checkbox(checked = selected, onCheckedChange = { onLongClick() })
     }
 }
 

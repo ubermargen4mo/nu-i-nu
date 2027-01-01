@@ -104,8 +104,8 @@ object PlayerBridge {
     }
 }
 
-/** Вид мини-плеера: полоса, блок над нижней пилюлей телефона или карточка в боковом меню планшета. */
-enum class MiniStyle { BAR, ATTACHED, CARD }
+/** Вид мини-плеера: полоса, плавающая капсула над вкладками телефона или карточка в боковом меню планшета. */
+enum class MiniStyle { BAR, FLOATING, CARD }
 
 /**
  * Подключается к фоновой сессии воспроизведения и, пока в очереди что-то есть,
@@ -193,7 +193,7 @@ fun MiniPlayerHost(modifier: Modifier = Modifier, style: MiniStyle = MiniStyle.B
             } else {
                 MiniBar(
                     title = title, artist = artist, cover = info?.cover, playing = playing, progress = progress,
-                    attached = style == MiniStyle.ATTACHED, bg = baseBg,
+                    floating = style == MiniStyle.FLOATING, bg = baseBg,
                     onOpen = { ctx.startActivity(Intent(ctx, MusicPlayerActivity::class.java)) },
                     onToggle = onToggle,
                     onPrev = { c.seekToPreviousMediaItem() },
@@ -212,7 +212,7 @@ private fun MiniBar(
     cover: androidx.compose.ui.graphics.ImageBitmap?,
     playing: Boolean,
     progress: Float,
-    attached: Boolean,
+    floating: Boolean,
     bg: Color,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
@@ -225,7 +225,7 @@ private fun MiniBar(
     Box(
         Modifier
             .fillMaxWidth()
-            .then(if (attached) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            .then(if (floating) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { drag = 0f },
@@ -238,8 +238,8 @@ private fun MiniBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(if (attached) 64.dp else 72.dp)
-                .clip(if (attached) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp) else RoundedCornerShape(28.dp))
+                .height(if (floating) 64.dp else 72.dp)
+                .clip(RoundedCornerShape(if (floating) 32.dp else 28.dp))
                 .background(bg)
                 .clickable(onClick = onOpen)
                 .padding(start = 12.dp, end = 8.dp),

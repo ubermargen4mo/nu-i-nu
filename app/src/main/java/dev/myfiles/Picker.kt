@@ -6,7 +6,13 @@ import android.webkit.MimeTypeMap
 import java.io.File
 
 /** Запрос выбора файла от другого приложения (ACTION_GET_CONTENT / OPEN_DOCUMENT / PICK). */
-class PickRequest(val multiple: Boolean, private val patterns: List<String>, val tree: Boolean = false) {
+class PickRequest(
+    val multiple: Boolean,
+    private val patterns: List<String>,
+    val tree: Boolean = false,
+    /** ACTION_OPEN_DOCUMENT: вызывающее приложение вправе запомнить доступ к файлам надолго. */
+    val persistable: Boolean = false,
+) {
 
     fun accepts(file: File): Boolean = acceptsName(file.name)
 
@@ -29,20 +35,45 @@ class PickRequest(val multiple: Boolean, private val patterns: List<String>, val
             val list = ArrayList<String>()
             intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.let { list += it }
             if (list.isEmpty()) intent.type?.let { list += it.split(',', ' ').filter { s -> s.isNotBlank() } }
-            return PickRequest(intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false), list)
+            return PickRequest(
+                multiple = intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false),
+                patterns = list.map(::normalize),
+                persistable = action == Intent.ACTION_OPEN_DOCUMENT,
+            )
         }
 
-        /** Результат для вызывающего приложения: content:// через FileProvider с временным доступом. */
-        fun resultIntent(ctx: android.content.Context, files: List<File>): Intent {
+        /** Нестандартные записи типов приводим к тем, что знает MimeTypeMap, иначе фильтр скроет подходящие файлы. */
+        private fun normalize(type: String): String = when (val t = type.trim().lowercase()) {
+            "image/jpg" -> "image/jpeg"
+            "audio/mp3" -> "audio/mpeg"
+            "application/x-zip-compressed", "application/x-zip" -> "application/zip"
+            "vnd.android.cursor.dir/image" -> "image/*"
+            "vnd.android.cursor.dir/video" -> "video/*"
+            "vnd.android.cursor.dir/audio" -> "audio/*"
+            else -> t
+        }
+
+        /**
+         * Результат для вызывающего приложения: content:// через FileProvider с временным доступом.
+         * Формат как у системного выбора файлов: один файл — только в data, несколько — только в clipData.
+         * Заполнять data при нескольких файлах нельзя: многие приложения (Chrome, WebView и др.) сначала смотрят
+         * в data и, если там что-то есть, берут один этот файл, а clipData не читают.
+         */
+        fun resultIntent(ctx: android.content.Context, files: List<File>, persistable: Boolean = false): Intent {
             val uris = files.map {
                 androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", it)
             }
             val data = Intent()
-            data.data = uris.first()
-            val clip = ClipData.newRawUri("files", uris.first())
-            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-            data.clipData = clip
+            if (uris.size == 1) {
+                data.data = uris.first()
+            } else {
+                val types = uris.map { ctx.contentResolver.getType(it) ?: "application/octet-stream" }.distinct()
+                val clip = ClipData(null, types.toTypedArray(), ClipData.Item(uris.first()))
+                uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                data.clipData = clip
+            }
             data.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            if (persistable) data.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             return data
         }
 
